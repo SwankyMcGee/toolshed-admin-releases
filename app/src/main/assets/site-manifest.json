@@ -1,6 +1,6 @@
 {
   "manifestVersion": 1,
-  "updated": "2026-11-16",
+  "updated": "2026-11-29",
   "minSupportedVersionCode": 0,
 
   "features": {
@@ -9,22 +9,56 @@
     "replies": true
   },
 
+  "toolGroups": [
+    { "id": "practice", "label": "Practice games", "note": "Calm educational games students can play on their own — every number and word is read aloud." },
+    { "id": "classroom", "label": "Teaching tools", "note": "Teacher-forward tools for running the rhythm of the day." }
+  ],
+
   "tools": [
-    {
-      "id": "work-cycle-timer",
-      "name": "Work Cycle Timer",
-      "icon": "timer",
-      "path": "/work-cycle-timer/timer.html",
-      "repoPath": "/work-cycle-timer/",
-      "blurb": "Two gentle dials: Work and Earn. Hold <span class=\"lbl\">Start Work</span> for 1 second to begin. Works on any device — each browser keeps its own settings."
-    },
     {
       "id": "math-playground",
       "name": "Math Playground",
       "icon": "calculator",
       "path": "/math-playground/",
       "repoPath": "/math-playground/",
+      "group": "practice",
       "blurb": "Four calm math games — Counters, Number Line, Facts and Story Problems. Pick a grade and what to practice. The score only counts successes."
+    },
+    {
+      "id": "word-workshop",
+      "name": "Word Workshop",
+      "icon": "book",
+      "path": "/word-workshop/",
+      "repoPath": "/word-workshop/",
+      "group": "practice",
+      "blurb": "Four calm word games — Word Match, Story Time, Sentence Sense and Word Builder. Every word is read aloud as you tap it, with picture symbols to match."
+    },
+    {
+      "id": "work-cycle-timer",
+      "name": "Work Cycle Timer",
+      "icon": "timer",
+      "path": "/work-cycle-timer/timer.html",
+      "repoPath": "/work-cycle-timer/",
+      "group": "classroom",
+      "blurb": "Two gentle dials: Work and Earn. Hold <span class=\"lbl\">Start Work</span> for 1 second to begin. Works on any device — each browser keeps its own settings."
+    },
+    {
+      "id": "morning-work",
+      "name": "Morning Work",
+      "icon": "calendar",
+      "path": "/morning-work/",
+      "repoPath": "/morning-work/",
+      "group": "classroom",
+      "blurb": "A calm morning routine — fill in today's date, look at yesterday and tomorrow, pick the weather and find your feeling on the four-color Zones of Regulation chart. One step at a time, with a Skip on every part."
+    },
+    {
+      "id": "our-day",
+      "name": "Our Day",
+      "icon": "clock",
+      "path": "/our-day/",
+      "repoPath": "/our-day/",
+      "group": "classroom",
+      "blurb": "Your school week in one calm page — build it once in Setup, then follow it on the Today board: what's now, what's next, gentle reminders before every switch, and a check-off for every block."
     }
   ],
 
@@ -45,11 +79,41 @@
     { "path": "/math-playground/facts.html", "title": "Facts", "tool": "math-playground", "kind": "tool" },
     { "path": "/math-playground/story.html", "title": "Story Problems", "tool": "math-playground", "kind": "tool" },
 
-    { "path": "/quick-start.html", "title": "Quick start", "tool": "work-cycle-timer", "kind": "resource" },
-    { "path": "/user-guide.html", "title": "Full user guide", "tool": "work-cycle-timer", "kind": "resource" },
-    { "path": "/settings-ref.html", "title": "Settings reference", "tool": "work-cycle-timer", "kind": "resource" },
-    { "path": "/troubleshooting.html", "title": "Troubleshooting", "tool": "work-cycle-timer", "kind": "resource" },
-    { "path": "/scenarios.html", "title": "Scenario walkthroughs", "tool": "work-cycle-timer", "kind": "resource" },
-    { "path": "/glossary.html", "title": "Glossary", "tool": "work-cycle-timer", "kind": "resource" }
+    { "path": "/morning-work/", "title": "Morning Work", "tool": "morning-work", "kind": "tool" },
+    { "path": "/morning-work/index.html", "title": "Morning Work", "tool": "morning-work", "kind": "tool" },
+
+    { "path": "/our-day/", "title": "Our Day", "tool": "our-day", "kind": "tool" },
+    { "path": "/our-day/index.html", "title": "Our Day", "tool": "our-day", "kind": "tool" },
+    { "path": "/our-day/setup.html", "title": "Our Day Setup", "tool": "our-day", "kind": "tool" },
+
+    { "path": "/word-workshop/", "title": "Word Workshop", "tool": "word-workshop", "kind": "tool" },
+    { "path": "/word-workshop/index.html", "title": "Word Workshop", "tool": "word-workshop", "kind": "tool" },
+    { "path": "/word-workshop/match.html", "title": "Word Match", "tool": "word-workshop", "kind": "tool" },
+    { "path": "/word-workshop/story.html", "title": "Story Time", "tool": "word-workshop", "kind": "tool" },
+    { "path": "/word-workshop/sentence.html", "title": "Sentence Sense", "tool": "word-workshop", "kind": "tool" },
+    { "path": "/word-workshop/builder.html", "title": "Word Builder", "tool": "word-workshop", "kind": "tool" },
+
+    { "path": "/resources/math-playground/quick-start.html", "title": "Quick start", "tool": "math-playground", "kind": "resource", "blurb": "One page: open it, set the grade and operations, hold to play, read the score." },
+    { "path": "/resources/math-playground/guide.html", "title": "Guide", "tool": "math-playground", "kind": "resource", "blurb": "The home page, all four games, a five-problem round, and every setting." },
+    { "path": "/resources/math-playground/troubleshooting.html", "title": "Troubleshooting", "tool": "math-playground", "kind": "resource", "blurb": "Holds that don't fire, greyed-out operations, no sound, the score won't reset." },
+
+    { "path": "/resources/word-workshop/quick-start.html", "title": "Quick start", "tool": "word-workshop", "kind": "resource", "blurb": "One page: open it, pick a grade, hear every word read aloud, play five questions." },
+    { "path": "/resources/word-workshop/guide.html", "title": "Guide", "tool": "word-workshop", "kind": "resource", "blurb": "Grades, each game's practice choices, the four games, and how the score works." },
+    { "path": "/resources/word-workshop/troubleshooting.html", "title": "Troubleshooting", "tool": "word-workshop", "kind": "resource", "blurb": "Holds that don't fire, no speech, questions too easy or hard, the score won't reset." },
+
+    { "path": "/resources/work-cycle-timer/quick-start.html", "title": "Quick start", "tool": "work-cycle-timer", "kind": "resource", "blurb": "One page: open it, set the timers, hold Start, read the dials." },
+    { "path": "/resources/work-cycle-timer/user-guide.html", "title": "Full user guide", "tool": "work-cycle-timer", "kind": "resource", "blurb": "Task-by-task, organised to match the app's own settings tabs." },
+    { "path": "/resources/work-cycle-timer/settings-ref.html", "title": "Settings reference", "tool": "work-cycle-timer", "kind": "resource", "blurb": "Every setting: where it lives, its default, and what it does." },
+    { "path": "/resources/work-cycle-timer/troubleshooting.html", "title": "Troubleshooting", "tool": "work-cycle-timer", "kind": "resource", "blurb": "Tapped and nothing happened? No sound? Settings not remembered?" },
+    { "path": "/resources/work-cycle-timer/scenarios.html", "title": "Scenario walkthroughs", "tool": "work-cycle-timer", "kind": "resource", "blurb": "Four ready-made setups — a standard day, three cycles, calm sensory, silent classroom." },
+    { "path": "/resources/work-cycle-timer/glossary.html", "title": "Glossary", "tool": "work-cycle-timer", "kind": "resource", "blurb": "Every term in plain language: pad, cycle, hold to activate, layout…" },
+
+    { "path": "/resources/morning-work/quick-start.html", "title": "Quick start", "tool": "morning-work", "kind": "resource", "blurb": "One page: choose the parts, hold Start, work through them one at a time." },
+    { "path": "/resources/morning-work/guide.html", "title": "Guide", "tool": "morning-work", "kind": "resource", "blurb": "The chooser, the four parts, skipping, and the recap sheet." },
+    { "path": "/resources/morning-work/troubleshooting.html", "title": "Troubleshooting", "tool": "morning-work", "kind": "resource", "blurb": "Holds that don't fire, no sound, yesterday's answers, settings not remembered." },
+
+    { "path": "/resources/our-day/quick-start.html", "title": "Quick start", "tool": "our-day", "kind": "resource", "blurb": "One page: build the week in Setup, leave Today open, gentle reminders all day." },
+    { "path": "/resources/our-day/guide.html", "title": "Guide", "tool": "our-day", "kind": "resource", "blurb": "Both pages, every block field, reminders, the board, and exporting." },
+    { "path": "/resources/our-day/troubleshooting.html", "title": "Troubleshooting", "tool": "our-day", "kind": "resource", "blurb": "Empty board, no reminder, wrong times, moving the schedule to a new computer." }
   ]
 }
