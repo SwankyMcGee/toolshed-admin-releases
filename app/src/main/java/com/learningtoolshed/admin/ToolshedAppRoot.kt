@@ -10,6 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -66,15 +69,16 @@ import androidx.compose.ui.unit.sp
    The shell.
 
    Three zones:
-     - a slim top bar on the page itself: the logo, and the three
-       round buttons (refresh, palette, settings)
-     - the current tab, which opens with its own large title
-     - a floating tab bar at the bottom: Inbox / Overview / Usage
+     - a slim top bar on the page itself: the logo, and three bare
+       icon buttons (refresh, palette, settings)
+     - the current tab, which opens with its serif title
+     - a flat tab bar at the bottom: Inbox / Overview / Usage
 
-   The tabs live at the bottom because that's where a thumb rests on
-   a phone, and it leaves the full width at the top for the title.
-   The bar floats — inset from the edges, rounded, lifted — so it
-   reads as a control over the content rather than a strip of chrome.
+   The inbox is a ledger: one idea per row, rows divided by hairlines,
+   unread marked by an accent rule in the left margin and each idea's
+   status hung on it as a tag. v2 boxed every idea in its own card;
+   a column of identical boxes is a lot of edges for the eye to cross
+   on the way to the words.
 
    The app draws edge to edge (MainActivity), so the top bar pads for
    the status bar and the tab bar for the navigation bar.
@@ -104,7 +108,8 @@ fun ToolshedAppRoot(
     onSaveNote: (Int, String) -> Unit,
     onLoadReplies: (Int) -> Unit,
     onSendReply: (Int, String) -> Unit,
-    onShareReply: (String) -> Unit,
+    /* Recipient, then the text: opens a mail app addressed and written. */
+    onShareReply: (String, String) -> Unit,
     onSaveConnection: (String) -> Unit,
     /* Google sign-in. The button lives in Settings; the work needs an
        Activity, so MainActivity owns it and this only carries the call. */
@@ -112,7 +117,6 @@ fun ToolshedAppRoot(
     onSignOut: () -> Unit,
     onDismissMessage: () -> Unit,
     onLoadUsage: () -> Unit,
-    onLoadManifest: () -> Unit,
     /* Drawn above the tab bar, in the layout rather than floating over
        it, so it can never cover the tabs. */
     banner: (@Composable () -> Unit)? = null
@@ -126,9 +130,10 @@ fun ToolshedAppRoot(
         openIdea?.id?.let(onLoadReplies)
     }
 
-    /* The site registry, once: bundled copy immediately, backend answer
-       when it arrives. Everything downstream reads state.manifest. */
-    LaunchedEffect(Unit) { onLoadManifest() }
+    /* The registry and the inbox are loaded by the ViewModel at launch
+       (InboxViewModel.start), once the launch sign-in has settled.
+       Asking from here as well raced the silent sign-in with a stale
+       token. */
 
     /* Usage rows are fetched the first time the tab is opened, then
        only when the user asks — visits accumulate slowly. */
@@ -239,7 +244,7 @@ fun ToolshedAppRoot(
                knows it's saved and takes the Save button away. */
             onSaveNote = { n -> onSaveNote(idea.id, n); openIdea = idea.copy(note = n) },
             onSendReply = { body -> onSendReply(idea.id, body) },
-            onShareReply = { body -> onShareReply(body) },
+            onShareReply = { to, body -> onShareReply(to, body) },
             showReplies = state.showReplies
         )
     }
@@ -374,13 +379,12 @@ private fun InboxScreen(
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = Space.gutter, end = Space.gutter, top = 4.dp, bottom = 24.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(Space.stack)
+                    contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp)
                 ) {
+                    item(key = "rule-top") { Hairline() }
                     items(visible, key = { it.id }) { idea ->
-                        IdeaCard(idea = idea, onClick = { onOpenIdea(idea) })
+                        IdeaRow(idea = idea, onClick = { onOpenIdea(idea) })
+                        Hairline()
                     }
                 }
             }
@@ -401,12 +405,12 @@ private fun TopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = Space.gutter, end = 10.dp, top = 6.dp, bottom = 2.dp),
+            .padding(start = Space.gutter, end = 8.dp, top = 4.dp, bottom = 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         /* The site's logo, not a text title — the logo carries the
-           words. The tab's own large title says where you are. */
-        BrandMarkH(height = 30.dp)
+           words. The tab's own serif title says where you are. */
+        BrandMarkH(height = 28.dp)
         Spacer(Modifier.weight(1f))
 
         /* While a sync is running the refresh icon itself becomes the
@@ -437,21 +441,24 @@ private fun InboxHeader(
     val filtering = filters.query.isNotEmpty() ||
         filters.onlyUnread || filters.onlyTool || filters.onlyFeature
 
-    /* One line under the title says everything the old count row and
-       "Synced …" line did: how many, how many shown, how fresh. */
+    /* One line under the title: how many, how many shown, how fresh —
+       written as a sentence rather than fragments joined by dots. */
     val count = when {
         total == 0 -> null
-        shown == total -> if (unread > 0) "$total ideas · $unread unread" else "$total ideas"
-        else -> "$shown of $total"
+        shown != total -> "Showing $shown of $total."
+        unread == 1 -> "$total ideas, 1 unread."
+        unread > 0 -> "$total ideas, $unread unread."
+        total == 1 -> "1 idea."
+        else -> "$total ideas."
     }
-    val synced = if (state.lastSyncAt == 0L) "not synced yet"
-    else "synced " + Clock.format(state.lastSyncAt)
-    val subtitle = listOfNotNull(count, synced).joinToString(" · ")
+    val synced = if (state.lastSyncAt == 0L) "Not synced yet."
+    else "Synced at " + Clock.format(state.lastSyncAt) + "."
+    val subtitle = listOfNotNull(count, synced).joinToString(" ")
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = Space.gutter, end = Space.gutter, top = 8.dp, bottom = 12.dp),
+            .padding(start = Space.gutter, end = Space.gutter, top = 6.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         ScreenHeader(
@@ -476,7 +483,7 @@ private fun InboxHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(
-                text = if (unread > 0) "Unread · $unread" else "Unread",
+                text = if (unread > 0) "Unread ($unread)" else "Unread",
                 selected = filters.onlyUnread,
                 icon = Icons.Outlined.MarkEmailUnread,
                 onClick = onToggleUnread
@@ -507,8 +514,9 @@ private fun InboxHeader(
 
 /* ---------- bottom navigation ---------- */
 
-/** A floating pill of tabs. Each tab is icon over label; the current
-    one sits in a tinted pill of its own. */
+/** A flat bar on the page: a hairline above it, and the current tab
+    marked by a short accent rule over its icon — the same mark the
+    ledger uses for unread, turned on its side. */
 @Composable
 private fun BottomTabs(
     tabs: List<Tab>,
@@ -517,52 +525,48 @@ private fun BottomTabs(
     onSelect: (Tab) -> Unit
 ) {
     val c = MaterialTheme.toolshed
-    val shape = RoundedCornerShape(Radius.pill)
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(c.bg)
             .navigationBarsPadding()
-            .padding(start = Space.gutter, end = Space.gutter, top = 8.dp, bottom = 10.dp),
-        contentAlignment = Alignment.Center
     ) {
+        Hairline()
         Row(
             modifier = Modifier
-                .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                /* Shadow before clip, or the clip cuts it off. */
-                .shadow(elevation = if (c.dark) 0.dp else 10.dp, shape = shape)
-                .clip(shape)
-                .background(c.surface)
-                .border(1.dp, c.border, shape)
-                .padding(6.dp),
+                .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             tabs.forEach { tab ->
                 val on = tab == selected
-                val bg by animateColorAsState(
-                    if (on) c.accentSoft else c.surface, tween(180), label = "tabBg"
-                )
                 val fg by animateColorAsState(
                     if (on) c.accent else c.dim, tween(180), label = "tabFg"
+                )
+                val rule by animateColorAsState(
+                    if (on) c.accent else c.bg, tween(180), label = "tabRule"
                 )
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(shape)
-                        .background(bg)
                         .selectable(
                             selected = on,
                             onClick = { onSelect(tab) },
                             role = Role.Tab
                         )
-                        .heightIn(min = 54.dp)
-                        .padding(vertical = 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                        .heightIn(min = 60.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    /* A count on Inbox rather than a dot: a dot says
-                       "something", a number says how much, and the
-                       point of the inbox is the size of the pile. */
+                    Box(
+                        modifier = Modifier
+                            .width(28.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                            .background(rule)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    /* A count on Inbox rather than a dot: the point of
+                       the inbox is the size of the pile. */
                     val badge = if (tab == Tab.Inbox) unread else 0
                     Box {
                         Icon(
@@ -575,29 +579,32 @@ private fun BottomTabs(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .offset(x = 12.dp, y = (-6).dp)
+                                    .offset(x = 13.dp, y = (-5).dp)
                                     .heightIn(min = 16.dp)
+                                    .widthIn(min = 16.dp)
                                     .clip(RoundedCornerShape(Radius.pill))
                                     .background(c.accent)
-                                    .border(1.5.dp, c.surface, RoundedCornerShape(Radius.pill))
-                                    .padding(horizontal = 5.dp),
+                                    .padding(horizontal = 4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = if (badge > 99) "99+" else badge.toString(),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
                                     color = c.accentText
                                 )
                             }
                         }
                     }
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelMedium,
-                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                        fontSize = 12.sp,
                         color = fg
                     )
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
@@ -612,91 +619,86 @@ private fun Tab.icon(): ImageVector = when (this) {
 
 /* ---------- one idea ---------- */
 
+/** One entry in the ledger. The idea leads, in the serif; under it, in
+    the sans, who sent it, which tool, and when; its status hangs on
+    the right as a tag. Unread is an accent rule in the margin plus a
+    heavier weight on the text — enough to split the list into seen and
+    not-yet without tinting whole rows. */
 @Composable
-private fun IdeaCard(idea: Idea, onClick: () -> Unit) {
+private fun IdeaRow(idea: Idea, onClick: () -> Unit) {
     val c = MaterialTheme.toolshed
-    Card(onClick = onClick) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            /* Meta line: unread dot, type, tool … time. The tool name
-               shrinks first, so a long one never pushes the time off. */
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                /* Unread is a dot plus a heavier headline. A dot divides
-                   the list into seen and not-yet without tinting whole
-                   cards — a column of coloured cards stops meaning
-                   anything by the fourth one. */
-                if (!idea.read) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(c.accent)
-                    )
-                }
-                MetaChip(
-                    text = if (idea.isFeature) "Feature" else "Tool",
-                    accent = !idea.read,
-                    icon = if (idea.isFeature) Icons.Outlined.Lightbulb
-                    else Icons.Outlined.Construction
-                )
-                if (idea.isFeature && idea.tool.isNotBlank()) {
-                    Text(
-                        text = idea.tool,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.dim,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = Clock.relative(idea.whenIso),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.dim,
-                    maxLines = 1
-                )
-            }
-
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clickable(onClick = onClick)
+    ) {
+        /* The margin rule. Drawn for every row, in the page color when
+           read, so read and unread rows line their text up exactly. */
+        Box(
+            modifier = Modifier
+                .padding(start = 8.dp, top = 14.dp, bottom = 14.dp)
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(if (idea.read) c.bg else c.accent)
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 9.dp, end = Space.gutter, top = 14.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(
                 text = idea.idea,
-                /* The idea is the headline of its own card, so an
-                   unread one is set as one. */
-                style = if (idea.read) MaterialTheme.typography.bodyMedium
-                else MaterialTheme.typography.titleSmall,
+                style = IdeaListStyle,
+                fontWeight = if (idea.read) FontWeight.Normal else FontWeight.SemiBold,
                 color = c.text,
-                maxLines = 4,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
-
-            /* Footer: who sent it, and where it's got to. */
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (idea.name.isNotBlank()) {
-                    Initial(idea.name)
-                    Text(
-                        text = idea.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.dim,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                MetaChip(
-                    text = idea.status.replaceFirstChar { it.uppercase() },
-                    icon = STATUS_ICONS[idea.status]
+                Icon(
+                    imageVector = if (idea.isFeature) Icons.Outlined.Lightbulb
+                    else Icons.Outlined.Construction,
+                    contentDescription = if (idea.isFeature) "Feature idea" else "Tool idea",
+                    tint = c.dim,
+                    modifier = Modifier.size(15.dp)
                 )
+                /* Who, and for which tool. The text shrinks first, so
+                   a long name never pushes the time or the tag off. */
+                val who = listOf(
+                    idea.name.trim(),
+                    if (idea.isFeature) idea.tool.trim() else ""
+                ).filter { it.isNotEmpty() }.joinToString(", ")
+                Text(
+                    text = if (who.isEmpty()) Clock.relative(idea.whenIso)
+                    else who + ", " + Clock.relative(idea.whenIso),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.dim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusTag(status = idea.status)
             }
         }
     }
+}
+
+/** The ledger's rule: one hairline across the page. */
+@Composable
+private fun Hairline() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(MaterialTheme.toolshed.border)
+    )
 }
 
 /** A name's first letter in a small tinted circle — a face for the
@@ -784,7 +786,7 @@ private fun MessageBar(
     modifier: Modifier = Modifier
 ) {
     val c = MaterialTheme.toolshed
-    val shape = RoundedCornerShape(Radius.field)
+    val shape = RoundedCornerShape(Radius.card)
     Row(
         modifier = modifier
             .widthIn(max = 560.dp)

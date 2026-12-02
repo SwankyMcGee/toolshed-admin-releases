@@ -60,6 +60,16 @@ site or other apps.
 | `Theme.kt` | Compose theme + the site's card/button/label shapes |
 | `Bits.kt` | Header buttons, status chips, text fields |
 
+## Look (v1.17)
+
+The inbox is a ledger: one idea per row, hairlines between rows, unread
+marked by an accent rule in the left margin. Idea text and tab titles
+are set in the phone's serif (`FontFamily.Serif`); the controls stay in
+the sans. An idea's status is a shop tag — `StatusTag` in `Bits.kt` —
+used both in the list and as the picker in the idea sheet. Shapes
+follow rank: sheets 24dp, panels 14dp, controls 10dp (`Radius` in
+`Theme.kt`).
+
 ## Keeping it in step with the site
 
 The palettes and the "shape" of the UI (cards, pills, chips) mirror

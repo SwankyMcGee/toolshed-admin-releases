@@ -69,6 +69,35 @@ class ClockTest {
         assertEquals(Clock.formatIdea(old), Clock.relative(old))
     }
 
+    /* ---------- time zones ----------
+       The backend writes toISOString(): UTC, ending in Z. Read as local
+       time, every idea was off by the phone's offset. */
+
+    private fun isoUtc(millisAgo: Long): String {
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
+        stamp.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        return stamp.format(java.util.Date(System.currentTimeMillis() - millisAgo))
+    }
+
+    @Test
+    fun `a UTC stamp is read as UTC whatever the phone's zone`() {
+        val saved = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Phoenix"))
+            assertEquals("12m ago", Clock.relative(isoUtc(12 * 60_000L + 5_000L)))
+            assertEquals("3h ago", Clock.relative(isoUtc(3 * 3_600_000L + 60_000L)))
+        } finally {
+            java.util.TimeZone.setDefault(saved)
+        }
+    }
+
+    @Test
+    fun `an explicit offset is honoured`() {
+        val utc = Clock.parse("2026-11-15T09:04:11Z")!!
+        val offset = Clock.parse("2026-11-15T02:04:11-07:00")!!
+        assertEquals(utc.time, offset.time)
+    }
+
     @Test
     fun `a timestamp that cannot be read stays itself`() {
         assertEquals("whenever", Clock.relative("whenever"))

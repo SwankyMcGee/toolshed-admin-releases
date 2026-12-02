@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
@@ -37,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -47,13 +49,14 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-/* Small shared pieces: header buttons, chips, fields, and the icons
-   that stand in for the site's emoji (⏱ 🧮 💡 🎨).
+/* Small shared pieces: header buttons, the status tag, chips, fields,
+   and the icons that stand in for the site's emoji (⏱ 🧮 💡 🎨).
 
-   v2: controls are tonal fills rather than outlines, every chip is a
-   full pill, and a selected chip is solid accent so the current
-   filter can be read from across the room. */
+   v3: header buttons are bare icons on the page (the circles behind
+   them were decoration), chips and fields are squared to 10dp, and an
+   idea's status is a shop tag. */
 
 @Composable
 internal fun HeaderIconButton(
@@ -65,10 +68,8 @@ internal fun HeaderIconButton(
     Box(
         modifier = Modifier
             /* 44dp visible, inside the 48dp target the padding gives. */
-            .padding(2.dp)
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(c.surface2)
             /* One label for the whole button, rather than whatever the
                icon inside happens to say — the icons carry their own
                descriptions and TalkBack would otherwise read them twice. */
@@ -108,40 +109,104 @@ val STATUS_ICONS: Map<String, ImageVector> = mapOf(
     "shelved" to Icons.Outlined.Archive
 )
 
-/** One step of an idea's status. The selected one is solid accent; the
-    color change is animated so a tap visibly lands. */
+/* ---------- the status tag ----------
+
+   A shop tag: square on the right, pointed on the left, with a punched
+   hole. It is the toolshed's own label for "where has this got to",
+   and the only shape in the app that isn't a rectangle — so the eye
+   finds an idea's status before anything else on the row.
+
+   Each status is a weight of the accent, strongest where something
+   is still waiting on you:
+
+     new       solid accent
+     reading   accent wash
+     planned   outlined in accent
+     done      quiet second surface
+     shelved   outline only, dim
+
+   The look is in tagLook(), so the list and the sheet can't drift. */
+
+internal val TagShape = GenericShape { size, _ ->
+    val point = size.height * 0.42f
+    moveTo(point, 0f)
+    lineTo(size.width, 0f)
+    lineTo(size.width, size.height)
+    lineTo(point, size.height)
+    lineTo(0f, size.height / 2f)
+    close()
+}
+
+private data class TagLook(val fill: Color, val edge: Color, val text: Color)
+
 @Composable
-internal fun StatusChip(
+private fun tagLook(status: String): TagLook {
+    val c = MaterialTheme.toolshed
+    return when (status) {
+        "new" -> TagLook(c.accent, c.accent, c.accentText)
+        "reading" -> TagLook(c.accentSoft, c.accentSoft, c.accent)
+        "planned" -> TagLook(c.surface, c.accent, c.accent)
+        "done" -> TagLook(c.surface2, c.surface2, c.text)
+        else -> TagLook(c.surface, c.border, c.dim)
+    }
+}
+
+/** An idea's status as a tag. `onClick` makes it one choice in the
+    sheet's picker, where `selected` decides whether it wears its own
+    look or the neutral one every unchosen tag shares. */
+@Composable
+internal fun StatusTag(
     status: String,
-    selected: Boolean,
-    onClick: () -> Unit
+    modifier: Modifier = Modifier,
+    large: Boolean = false,
+    selected: Boolean = true,
+    onClick: (() -> Unit)? = null
 ) {
     val c = MaterialTheme.toolshed
-    val bg by animateColorAsState(
-        if (selected) c.accent else c.surface2, tween(160), label = "statusBg"
-    )
-    val fg by animateColorAsState(
-        if (selected) c.accentText else c.text, tween(160), label = "statusFg"
-    )
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(Radius.pill))
-            .background(bg)
+    val own = tagLook(status)
+    val look = if (selected) own else TagLook(c.surface, c.border, c.dim)
+    val fill by animateColorAsState(look.fill, tween(160), label = "tagFill")
+    val ink by animateColorAsState(look.text, tween(160), label = "tagInk")
+
+    var m = modifier
+        .clip(TagShape)
+        .background(fill)
+        .border(1.dp, look.edge, TagShape)
+    if (onClick != null) {
+        m = m
             .semantics { this.selected = selected }
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick, role = Role.RadioButton)
             .heightIn(min = 44.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+    }
+    Row(
+        modifier = m.padding(
+            start = if (large) 14.dp else 11.dp,
+            end = if (large) 14.dp else 9.dp,
+            top = if (large) 9.dp else 3.dp,
+            bottom = if (large) 9.dp else 3.dp
+        ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 6.dp)
     ) {
-        val icon = STATUS_ICONS[status]
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(17.dp))
+        /* The punched hole: the page showing through. */
+        Box(
+            modifier = Modifier
+                .size(if (large) 6.dp else 5.dp)
+                .clip(CircleShape)
+                .background(c.bg)
+                .border(0.75.dp, look.edge, CircleShape)
+        )
+        if (large && selected) {
+            STATUS_ICONS[status]?.let { icon ->
+                Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
+            }
         }
         Text(
             text = status.replaceFirstChar { it.uppercase() },
             style = MaterialTheme.typography.labelMedium,
-            color = fg
+            fontSize = if (large) 14.sp else 12.sp,
+            color = ink,
+            maxLines = 1
         )
     }
 }
@@ -209,9 +274,8 @@ internal fun TextFieldLike(
     }
 }
 
-/** A small tinted label — type, tool, status on an idea. `accent` is
-    the accent at low strength; otherwise it is the quiet second
-    surface. No outline: a row of these should read as one band. */
+/** A small label — the type of an idea, its tool. `accent` is the
+    accent at low strength; otherwise it is the quiet second surface. */
 @Composable
 internal fun MetaChip(
     text: String,
@@ -223,9 +287,9 @@ internal fun MetaChip(
     val fg = if (accent) c.accent else c.dim
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(RoundedCornerShape(6.dp))
             .background(if (accent) c.accentSoft else c.surface2)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -235,15 +299,16 @@ internal fun MetaChip(
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            fontSize = MaterialTheme.typography.labelSmall.fontSize,
+            fontSize = 12.sp,
             color = fg,
             maxLines = 1
         )
     }
 }
 
-/** A filter. Off: the card surface with a hairline. On: solid accent,
-    so which filter is active is obvious at a glance. */
+/** A filter. Off: the page with a hairline. On: an accent wash with an
+    accent edge — clear at a glance, without a block of solid color
+    competing with the "new" tags in the list below it. */
 @Composable
 internal fun FilterChip(
     text: String,
@@ -252,12 +317,12 @@ internal fun FilterChip(
     onClick: () -> Unit
 ) {
     val c = MaterialTheme.toolshed
-    val shape = RoundedCornerShape(Radius.pill)
+    val shape = RoundedCornerShape(Radius.field)
     val bg by animateColorAsState(
-        if (selected) c.accent else c.surface, tween(160), label = "filterBg"
+        if (selected) c.accentSoft else c.bg, tween(160), label = "filterBg"
     )
     val fg by animateColorAsState(
-        if (selected) c.accentText else c.text, tween(160), label = "filterFg"
+        if (selected) c.accent else c.text, tween(160), label = "filterFg"
     )
     Row(
         modifier = Modifier
@@ -267,7 +332,7 @@ internal fun FilterChip(
             .semantics { this.selected = selected }
             .clickable(onClick = onClick)
             .heightIn(min = 40.dp)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -281,12 +346,12 @@ internal fun FilterChip(
     }
 }
 
-/** The search pill: one shape, the placeholder is the field itself,
-    and the edge turns accent while typing. */
+/** The search field: the placeholder is the field itself, and the edge
+    turns accent while typing. */
 @Composable
 internal fun SearchField(query: String, onQueryChange: (String) -> Unit) {
     val c = MaterialTheme.toolshed
-    val shape = RoundedCornerShape(Radius.pill)
+    val shape = RoundedCornerShape(Radius.field)
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val edge by animateColorAsState(
@@ -298,8 +363,8 @@ internal fun SearchField(query: String, onQueryChange: (String) -> Unit) {
             .clip(shape)
             .background(c.surface)
             .border(if (focused) 1.5.dp else 1.dp, edge, shape)
-            .heightIn(min = 50.dp)
-            .padding(start = 16.dp, end = 8.dp),
+            .heightIn(min = 48.dp)
+            .padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {

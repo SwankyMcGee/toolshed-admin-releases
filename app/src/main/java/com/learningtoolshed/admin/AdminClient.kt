@@ -87,7 +87,10 @@ class AdminClient(private val app: Context) {
        and the server's allowlist is the other half — see GoogleAuth. */
     var idToken: String
         get() = prefs.getString(KEY_ID_TOKEN, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_ID_TOKEN, value).apply()
+        set(value) = prefs.edit()
+            .putString(KEY_ID_TOKEN, value)
+            .putLong(KEY_ID_TOKEN_AT, if (value.isBlank()) 0L else System.currentTimeMillis())
+            .apply()
 
     var accountEmail: String
         get() = prefs.getString(KEY_ACCOUNT, "") ?: ""
@@ -117,6 +120,24 @@ class AdminClient(private val app: Context) {
     var lastServerTime: Long
         get() = prefs.getLong(KEY_SERVER_TIME, 0L)
         set(value) = prefs.edit().putLong(KEY_SERVER_TIME, value).apply()
+
+    /* When the last full read finished (local clock). The delta read
+       cannot see deleted rows or edits made by hand in the sheet, so a
+       full read replaces the cache every SyncPlan.FULL_EVERY_MS. */
+    var lastFullSyncAt: Long
+        get() = prefs.getLong(KEY_FULL_SYNC, 0L)
+        set(value) = prefs.edit().putLong(KEY_FULL_SYNC, value).apply()
+
+    /* When the stored ID token was issued to us (local clock). Google
+       ID tokens last an hour; past SESSION_FRESH_MS the app asks for a
+       new one silently instead of sending one the server will refuse. */
+    var idTokenAt: Long
+        get() = prefs.getLong(KEY_ID_TOKEN_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_ID_TOKEN_AT, value).apply()
+
+    /** True when the stored token is young enough to send as it is. */
+    fun hasFreshToken(now: Long = System.currentTimeMillis()): Boolean =
+        idToken.isNotBlank() && now - idTokenAt in 0 until SESSION_FRESH_MS
 
     /* What the backend says about itself, from action=state. */
     var apiVersion: Int
@@ -306,8 +327,11 @@ class AdminClient(private val app: Context) {
      * what v1.6 did anyway.
      */
     fun changes(since: Long): List<Idea> {
-        val obj = if (supportsV4 && since > 0) {
-            post("changes", mapOf("since" to since.toString()))
+        /* On API 4+ a full read goes through `changes` too, with
+           since=0: it returns every row *and* the server's clock, so the
+           next call can be a delta. `ideas` returns no clock. */
+        val obj = if (supportsV4) {
+            post("changes", mapOf("since" to since.coerceAtLeast(0L).toString()))
         } else {
             post("ideas")
         }
@@ -322,13 +346,32 @@ class AdminClient(private val app: Context) {
     /** The full list, for when the delta read can't be trusted. */
     fun ideasFull(): List<Idea> {
         lastServerTime = 0
+        lastFullSyncAt = 0
         return ideas()
     }
 
     /** The changed rows plus what we already had, newest first. Shared
         by the ViewModel and the background worker so both stay in step. */
     fun syncChanges(): List<Idea> {
-        val merged = IdeaMerger.merge(cachedIdeas(), changes(lastServerTime))
+        val cached = cachedIdeas()
+        val now = System.currentTimeMillis()
+        val full = SyncPlan.isFull(
+            cacheEmpty = cached.isEmpty(),
+            lastServerTime = lastServerTime,
+            lastFullSyncAt = lastFullSyncAt,
+            now = now
+        )
+        val merged = if (full) {
+            /* A full read replaces the cache rather than merging onto
+               it: that is what clears rows deleted or renumbered in the
+               sheet, and edits made by hand there, which the delta read
+               cannot see. */
+            val all = IdeaMerger.sort(changes(0L))
+            lastFullSyncAt = now
+            all
+        } else {
+            IdeaMerger.merge(cached, changes(SyncPlan.since(lastServerTime)))
+        }
         cacheIdeas(merged)
         return merged
     }
@@ -476,6 +519,13 @@ class AdminClient(private val app: Context) {
         const val KEY_SERVER_TIME = "serverTime"
         const val KEY_API = "apiVersion"
         const val KEY_MIN_SUPPORTED = "minSupported"
+        const val KEY_FULL_SYNC = "lastFullSync"
+        const val KEY_ID_TOKEN_AT = "idTokenAt"
+
+        /* Google ID tokens last an hour. Ask for a new one ten minutes
+           before that, so a launch near the end of the hour doesn't send
+           one that expires on the way. */
+        const val SESSION_FRESH_MS = 50 * 60 * 1000L
 
         private const val CACHE_IDEAS = "ideas"
         private const val CACHE_MANIFEST = "manifest"
@@ -547,4 +597,43 @@ object IdeaMerger {
         without parsing anything. */
     fun sort(list: List<Idea>): List<Idea> =
         list.sortedWith(compareByDescending<Idea> { it.whenIso }.thenByDescending { it.id })
+}
+
+/* ============================================================
+   Full read or delta read, and from when. Pure, so it is tested.
+
+   Two gaps in the delta read, both closed here:
+
+   - The server stamps `serverTime` *after* reading the sheet, so a row
+     written in between is older than the mark and never returned. Each
+     delta asks from a little before the mark; the overlap is harmless,
+     because merging the same row twice gives the same list.
+
+   - Rows deleted or edited by hand in the sheet never show up in a
+     delta at all, and the comment above IdeaMerger promised a full read
+     "every so often" that nothing ever ran. Now one runs when the cache
+     is empty, when there is no mark, and every twelve hours.
+   ============================================================ */
+
+internal object SyncPlan {
+
+    const val OVERLAP_MS = 2 * 60 * 1000L
+    const val FULL_EVERY_MS = 12 * 60 * 60 * 1000L
+
+    fun isFull(
+        cacheEmpty: Boolean,
+        lastServerTime: Long,
+        lastFullSyncAt: Long,
+        now: Long
+    ): Boolean =
+        cacheEmpty ||
+            lastServerTime <= 0L ||
+            lastFullSyncAt <= 0L ||
+            now < lastFullSyncAt ||           // the clock went backwards
+            now - lastFullSyncAt >= FULL_EVERY_MS
+
+    /** Where a delta read starts. Never 0, which the server reads as
+        "everything". */
+    fun since(lastServerTime: Long): Long =
+        (lastServerTime - OVERLAP_MS).coerceAtLeast(1L)
 }

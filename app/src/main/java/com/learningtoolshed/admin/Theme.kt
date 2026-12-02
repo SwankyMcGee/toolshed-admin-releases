@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,30 +38,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /* ============================================================
-   The Toolshed theme, v2.
+   The Toolshed theme, v3 ("ledger").
 
-   Every color still comes from a Palette, so the eleven site
-   palettes all work exactly as before — the change is in shape,
-   type and weight, not in color.
+   Every color still comes from a Palette, so the eleven site palettes
+   work exactly as before. What changed is the voice:
 
-   What "modern" means here, concretely:
+   - The ideas are the content, and they are set like it: a serif for
+     the idea text and for each tab's title, the way a suggestion card
+     or a ledger entry reads. Everything you press stays in the sans.
 
-   - Softer, larger shapes. Cards are 20dp, sheets 28dp, every
-     control is a full pill. Corners that size read as one family
-     and make the palettes look calmer.
+   - Shapes follow rank instead of one radius on everything. Sheets
+     24dp, panels 14dp, controls 10dp. Full pills are kept for counts
+     only. The status of an idea is a shop tag (see StatusTag in
+     Bits.kt) — the one shape in the app that isn't a rectangle.
 
-   - Tonal surfaces instead of outlines for controls. A secondary
-     button is the accent at low alpha, not a 1px ring; a selected
-     chip is a solid accent pill. Cards keep their hairline border —
-     on the near-white palettes a card with no edge vanishes into
-     the page, and the high-contrast palette depends on it.
+   - Labels are sentence case and quiet. v2's spaced capitals above
+     every group read as chrome; a semibold line in the dim color
+     names a group without shouting.
 
-   - Hierarchy from type, not boxes. Each tab opens with a large
-     title; section headings are small spaced capitals ("eyebrows")
-     rather than an underlined h2. Numbers that matter are big.
-
-   - One spacing rhythm: 16dp gutters, 12dp between cards, 18dp
-     inside them.
+   - The accent is spent in three places: unread, the "new" tag, and
+     the one main action on a screen.
    ============================================================ */
 
 @Immutable
@@ -109,20 +106,43 @@ internal val MaterialTheme.toolshed: ToolshedColors
 /* ---------- shape and spacing tokens ---------- */
 
 internal object Radius {
-    val field = 16.dp
-    val card = 20.dp
-    val sheet = 28.dp
+    /** Buttons, fields, chips. */
+    val field = 10.dp
+    /** Panels: a chart, a notice, a group of settings. */
+    val card = 14.dp
+    /** The top of a sheet. */
+    val sheet = 24.dp
+    /** Counts and badges only. */
     val pill = 999.dp
 }
 
 internal object Space {
     /** Left and right edge of every screen. */
-    val gutter = 16.dp
-    /** Between cards in a list. */
+    val gutter = 20.dp
+    /** Between panels in a list. */
     val stack = 12.dp
-    /** Inside a card. */
+    /** Inside a panel. */
     val inset = 18.dp
 }
+
+/* The serif. FontFamily.Serif is the phone's own (Noto Serif on most
+   Android builds), so there is no font file to ship or license, and it
+   carries every script the sheet might hold. */
+internal val Serif = FontFamily.Serif
+
+/** An idea's text in the inbox. */
+internal val IdeaListStyle = TextStyle(
+    fontFamily = Serif,
+    fontSize = 17.sp,
+    lineHeight = 25.sp
+)
+
+/** An idea's text in its own sheet, where it is the whole point. */
+internal val IdeaSheetStyle = TextStyle(
+    fontFamily = Serif,
+    fontSize = 21.sp,
+    lineHeight = 31.sp
+)
 
 @Composable
 fun ToolshedTheme(paletteId: String, content: @Composable () -> Unit) {
@@ -180,33 +200,33 @@ fun ToolshedTheme(paletteId: String, content: @Composable () -> Unit) {
 }
 
 /* ---------- typography ----------
-   Still the system sans-serif, like the site — the modern feel comes
-   from the scale: a big, tight title at the top of each tab, a strong
-   card title, and small spaced capitals for labels.
+   Two families with separate jobs: the serif for what was written by
+   a person (ideas, tab titles, the numbers worth reading), the sans
+   for the interface around it.
 
-   headlineMedium  the tab titles ("Inbox", "Overview", "Usage")
-   titleLarge      the big numbers on stat cards
-   titleMedium     card and sheet titles; an open idea
-   titleSmall      an unread idea in the list
-   bodyLarge       an idea's text in its sheet
+   headlineMedium  the tab titles ("Inbox", "Overview", "Usage") — serif
+   titleLarge      the big numbers on stat panels — serif
+   titleMedium     panel and sheet titles
+   titleSmall      a strong line inside a panel
+   bodyLarge       longer reading in the sans
    bodyMedium      everything else that is read
    bodySmall       metadata: times, names, counts
    labelMedium     chips and buttons
-   labelSmall      eyebrows (section labels), in capitals */
+   labelSmall      group labels, sentence case */
 private val ToolshedTypography = androidx.compose.material3.Typography(
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
-        letterSpacing = (-0.6).sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontFamily = Serif,
+        fontWeight = FontWeight.Normal,
         fontSize = 32.sp,
         lineHeight = 38.sp,
-        letterSpacing = (-0.8).sp
+        letterSpacing = (-0.3).sp
+    ),
+    titleLarge = TextStyle(
+        fontFamily = Serif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.4).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -245,24 +265,21 @@ private val ToolshedTypography = androidx.compose.material3.Typography(
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 1.1.sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     )
 )
 
 /* ---------- the card ---------- */
 
 /**
- * The one container. 20dp corners, a hairline edge, 18dp inside.
+ * A panel: 14dp corners, a hairline edge, 18dp inside. The inbox no
+ * longer uses these (it is a ledger of rows); the panels are for the
+ * things that are boxes — a chart, a notice, a stat.
  *
- * `primary` marks a card that's about the app rather than the data —
- * an empty state, a warning, a headline number. It gets an accent wash
- * instead of the old 2dp accent ring.
- *
- * Tappable cards get the same padding as static ones. Before v2 the
- * clickable variant skipped it, so idea text sat against the border.
+ * `primary` marks a panel that's about the app rather than the data —
+ * a warning, a headline number. It gets an accent wash.
  */
 @Composable
 fun Card(
@@ -303,9 +320,9 @@ fun Card(
 /* ---------- buttons ---------- */
 
 /**
- * A pill button. `filled` is the one main action in a place — solid
- * accent. Otherwise it is tonal: the accent at low strength, no ring,
- * so a pair of buttons reads as "this one, or that one".
+ * A button. `filled` is the one main action in a place — solid accent.
+ * Otherwise it is tonal: the accent at low strength, no ring. Squared
+ * to 10dp in v3; the name stays so nothing that calls it moves.
  */
 @Composable
 fun PillButton(
@@ -316,7 +333,7 @@ fun PillButton(
     onClick: () -> Unit
 ) {
     val c = MaterialTheme.toolshed
-    val shape = RoundedCornerShape(Radius.pill)
+    val shape = RoundedCornerShape(Radius.field)
     val fg = if (filled) c.accentText else c.accent
     Row(
         modifier = modifier
@@ -325,7 +342,7 @@ fun PillButton(
             .clickable(onClick = onClick)
             /* 48dp is the Material minimum touch target. */
             .heightIn(min = 48.dp)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
     ) {
@@ -353,9 +370,9 @@ fun TextAction(
     val c = MaterialTheme.toolshed
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(RoundedCornerShape(Radius.field))
             .clickable(onClick = onClick)
-            .heightIn(min = 40.dp)
+            .heightIn(min = 44.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -369,31 +386,42 @@ fun TextAction(
 
 /* ---------- headings ---------- */
 
-/** Small spaced capitals that name a group: "STATUS", "YOUR NOTE". */
+/** The name of a group: "Status", "Your note". Sentence case and
+    semibold in the dim color — v2 set these in spaced capitals. The
+    name is kept so the screens that call it don't change. */
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color? = null) {
     Text(
-        text = text.uppercase(),
+        text = text,
         style = MaterialTheme.typography.labelSmall,
         color = color ?: MaterialTheme.toolshed.dim,
         modifier = modifier
     )
 }
 
-/** A section heading inside a sheet. Was an underlined h2; now an
-    eyebrow with room above it, which separates the sections without
-    drawing a line between them. */
+/** A section heading inside a sheet: a hairline across the sheet with
+    the group's name under it. The rule is the ledger's — it divides the
+    sheet into entries the way the inbox divides ideas. */
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-    Eyebrow(
-        text = text,
+    val c = MaterialTheme.toolshed
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 14.dp, bottom = 2.dp)
-    )
+            .padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(c.border)
+        )
+        Eyebrow(text = text)
+    }
 }
 
-/** The large title each tab opens with, a line under it, and an
+/** The large serif title each tab opens with, a line under it, and an
     optional control on the right (Overview and Usage put refresh
     there). */
 @Composable

@@ -65,14 +65,22 @@ data class InboxState(
     val authClientId: String = "",
     val authGoogle: Boolean = false,
     val signingIn: Boolean = false,
-    val signInError: String? = null
+    val signInError: String? = null,
+    /* Bumped when the server refuses the stored token. MainActivity
+       watches it and asks Google for a fresh one without showing
+       anything — the one thing the ViewModel can't do, because Google's
+       picker needs an Activity. */
+    val reauthRequest: Int = 0
 ) {
     val visible: List<Idea>
         get() {
             val q = filters.query.trim().lowercase()
             return ideas.filter { idea ->
                 if (filters.onlyUnread && idea.read) return@filter false
-                if (filters.onlyTool && !idea.isFeature && !idea.type.equals("Tool", true)) return@filter false
+                /* "Tools" means tool ideas only. Until v1.17 this let
+                   every feature idea through as well, so the Tools
+                   filter showed nearly the whole inbox. */
+                if (filters.onlyTool && !idea.type.equals("Tool", true)) return@filter false
                 if (filters.onlyFeature && !idea.isFeature) return@filter false
                 if (q.isNotEmpty()) {
                     val hay = listOf(idea.idea, idea.name, idea.tool, idea.note, idea.type)
@@ -126,9 +134,49 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         client.signOut()
         _state.value = _state.value.copy(
             signedInEmail = null,
-            signInError = "Your sign-in expired. Sign in again to keep reading."
+            signInError = "Your sign-in expired. Sign in again to keep reading.",
+            /* Ask for a fresh token silently. If that works, onSignedIn
+               clears the error and reloads; if not, the sentence above
+               stands and the Settings button does the rest. */
+            reauthRequest = _state.value.reauthRequest + 1
         )
     }
+
+    /* The screen starts from what the last sync left on disk, so the
+       app opens onto the inbox rather than "Nothing in the shed yet".
+       Until v1.17 nothing read the cache at launch, and nothing fetched
+       either unless this was a fresh sign-in: with a stored session the
+       inbox stayed empty until refresh was pressed. */
+    init {
+        val app = getApplication<Application>()
+        val bundled = runCatching { SiteRegistry.bundled(app) }
+            .getOrDefault(SiteManifest.empty())
+        val cached = client.cachedIdeas()
+        _state.value = _state.value.copy(
+            ideas = cached,
+            lastSyncAt = client.lastSyncAt,
+            manifest = client.cachedManifest() ?: bundled,
+            minSupportedVersionCode = client.minSupportedVersionCode,
+            signedInEmail = client.accountEmail.takeIf { it.isNotBlank() },
+            load = when {
+                !client.isConfigured() -> LoadState.NotConfigured
+                cached.isNotEmpty() -> LoadState.Ready
+                else -> LoadState.Idle
+            }
+        )
+    }
+
+    /** The launch read: the registry and the inbox, without a spinner
+        over content that is already on screen. Called once the launch
+        sign-in has settled one way or the other. */
+    fun start() {
+        loadManifest(check = true)
+        refresh(showProgress = _state.value.ideas.isEmpty())
+    }
+
+    /** True when the stored Google token is young enough to send. An
+        older one would only be refused, so launch asks for a new one. */
+    fun hasFreshSession(): Boolean = client.hasFreshToken()
 
     var paletteId: String
         get() = client.paletteId
@@ -408,8 +456,12 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 withContext(Dispatchers.IO) { client.setStatus(id, status) }
             } catch (err: Exception) {
+                /* Put back this idea's status only. Restoring the whole
+                   list as it was before the tap would also undo anything
+                   that landed meanwhile — a sync, a mark-read. */
+                val was = before.ideas.firstOrNull { it.id == id }?.status ?: "new"
                 _state.value = _state.value.copy(
-                    ideas = before.ideas,
+                    ideas = _state.value.ideas.map { if (it.id == id) it.copy(status = was) else it },
                     message = "Couldn't change the status — " + describe(err)
                 )
             }
@@ -425,8 +477,9 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 withContext(Dispatchers.IO) { client.setStatus(id, statusOf(id), note) }
             } catch (err: Exception) {
+                val was = before.ideas.firstOrNull { it.id == id }?.note ?: ""
                 _state.value = _state.value.copy(
-                    ideas = before.ideas,
+                    ideas = _state.value.ideas.map { if (it.id == id) it.copy(note = was) else it },
                     message = "Couldn't save the note — " + describe(err)
                 )
             }

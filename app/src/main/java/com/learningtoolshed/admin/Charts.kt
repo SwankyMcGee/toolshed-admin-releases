@@ -96,13 +96,13 @@ fun BarChart(
             ) {
                 Text(
                     text = data.first().label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = labelColor
                 )
                 if (data.size > 1) {
                     Text(
                         text = data.last().label,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = labelColor
                     )
                 }
@@ -252,7 +252,8 @@ fun Legend(
 
 /* ---------- shared cards for the stats screens ---------- */
 
-/** A headline number: the label as an eyebrow, the number large. */
+/** A headline number: the number first, large and in the serif, and
+    what it counts under it — read like a tally, not a dashboard tile. */
 @Composable
 internal fun StatCard(
     label: String,
@@ -260,13 +261,18 @@ internal fun StatCard(
     modifier: Modifier = Modifier
 ) {
     val c = MaterialTheme.toolshed
-    Card(modifier = modifier, primary = true) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Eyebrow(label, color = c.accent)
+    Card(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
                 color = c.text,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = c.dim,
                 maxLines = 1
             )
         }

@@ -54,9 +54,9 @@ import androidx.compose.ui.window.DialogProperties
 
    They are Dialogs rather than a ModalBottomSheet so they behave the
    same on a phone and a tablet, and so the inbox behind them never
-   moves. v2 gives them the shape of a modern bottom sheet anyway: a
-   28dp top, a grab handle, and a header with the sheet's name and a
-   close button — so the old "Close" pill at the bottom is gone.
+   moves. They take the shape of a bottom sheet anyway: a 24dp top, a
+   grab handle, and a header with the sheet's name and a close button.
+   Sections inside are divided by the ledger's hairline.
    ============================================================ */
 
 private fun sheetShape() = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)
@@ -167,7 +167,8 @@ fun IdeaSheet(
     onSetStatus: (String) -> Unit,
     onSaveNote: (String) -> Unit,
     onSendReply: (String) -> Unit,
-    onShareReply: (String) -> Unit,
+    /* Recipient, then the text. */
+    onShareReply: (String, String) -> Unit,
     /* The manifest can switch replies off (features.replies). The rest
        of the sheet still works; only the thread is hidden. */
     showReplies: Boolean = true
@@ -203,13 +204,11 @@ fun IdeaSheet(
             CloseButton(onClose)
         }
 
-        /* The idea is what the sheet was opened for, so it leads, large. */
+        /* The idea is what the sheet was opened for, so it leads, large
+           and in the serif, as written. */
         Text(
             text = idea.idea,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Normal,
-            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
-            lineHeight = MaterialTheme.typography.bodyLarge.lineHeight,
+            style = IdeaSheetStyle,
             color = c.text
         )
 
@@ -232,17 +231,20 @@ fun IdeaSheet(
 
         SectionHeader("Status")
 
-        /* Five statuses scroll sideways rather than squeezing the text
-           on a small phone. */
+        /* The five tags hang in a row; the current one wears its own
+           look, the rest are plain. They scroll sideways rather than
+           squeeze on a small phone. */
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             STATUSES.forEach { status ->
-                StatusChip(
+                StatusTag(
                     status = status,
+                    large = true,
                     selected = idea.status == status,
                     onClick = { onSetStatus(status) }
                 )
@@ -282,7 +284,7 @@ fun IdeaSheet(
 
             if (replies.isEmpty() && !loadingReplies) {
                 Text(
-                    text = "No replies yet. A reply is saved here and you send it from your mail app.",
+                    text = "No replies yet. Writing one saves it here and opens your mail app addressed to $email.",
                     style = MaterialTheme.typography.bodySmall,
                     color = c.dim
                 )
@@ -295,12 +297,7 @@ fun IdeaSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = 6.dp, topEnd = Radius.card,
-                                    bottomStart = Radius.card, bottomEnd = Radius.card
-                                )
-                            )
+                            .clip(RoundedCornerShape(Radius.field))
                             .background(c.surface2)
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -341,27 +338,32 @@ fun IdeaSheet(
                 placeholder = "Write a reply to $email"
             )
 
+            /* The Ideas Engine stores replies; it does not send mail. Until
+               v1.17 the main button was "Send", which only saved the reply
+               to the sheet — nothing reached the person — and "Open in
+               mail" opened a blank "To" and skipped saving. Now the main
+               action does both: saves the reply to the thread and opens a
+               mail app addressed to the sender with the text in place. */
             if (replyDraft.isNotBlank()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     PillButton(
-                        text = "Send",
+                        text = "Email reply",
                         filled = true,
                         icon = Icons.AutoMirrored.Outlined.Send,
                         onClick = {
-                            onSendReply(replyDraft)
+                            val body = replyDraft.trim()
+                            onSendReply(body)
+                            onShareReply(email, body)
                             replyDraft = ""
                         }
                     )
-                    /* Hand the draft to the mail app instead — the reply
-                       is still saved in the thread, but goes out from the
-                       admin's own mail client. */
                     TextAction(
-                        text = "Open in mail",
+                        text = "Save without emailing",
                         onClick = {
-                            onShareReply(replyDraft)
+                            onSendReply(replyDraft.trim())
                             replyDraft = ""
                         }
                     )

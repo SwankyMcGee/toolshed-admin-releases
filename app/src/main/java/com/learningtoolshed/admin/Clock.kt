@@ -50,22 +50,47 @@ object Clock {
     }
 
     /** The ISO string from the sheet as epoch millis, or null when it
-        isn't a date at all. */
+        isn't a date at all.
+
+        The backend writes `toISOString()`, which is UTC and ends in Z.
+        Until v1.17 the Z was trimmed and the rest read as local time,
+        so every idea was off by the phone's UTC offset — seven hours
+        in Arizona: a fresh idea read as "7h ago" in one direction, or
+        landed in the future and showed a full date in the other. A
+        trailing Z (or a +hh:mm offset) is honoured now; a stamp with
+        no zone at all is still read as local, as before. */
     fun parse(iso: String): java.util.Date? {
         if (iso.isBlank()) return null
         return try {
-            /* Trim a trailing Z and any fractional seconds; the sheet
-               writes "2026-11-15T09:04:11.000Z" in some locales and
-               "2026-11-15T09:04:11" in others. */
-            val cleaned = iso
-                .replace("Z", "")
-                .let { if (it.contains('.')) it.substringBefore('.') else it }
-            iso_.parse(cleaned)
+            val trimmed = iso.trim()
+            val zone: java.util.TimeZone?
+            var body: String
+            when {
+                trimmed.endsWith("Z") || trimmed.endsWith("z") -> {
+                    zone = java.util.TimeZone.getTimeZone("UTC")
+                    body = trimmed.dropLast(1)
+                }
+                OFFSET.containsMatchIn(trimmed) -> {
+                    val m = OFFSET.find(trimmed)!!
+                    zone = java.util.TimeZone.getTimeZone("GMT" + m.value.replace(":", ""))
+                    body = trimmed.substring(0, m.range.first)
+                }
+                else -> {
+                    zone = null
+                    body = trimmed
+                }
+            }
+            /* Fractional seconds: "…:11.000" in some locales. */
+            if (body.contains('.')) body = body.substringBefore('.')
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+            fmt.isLenient = false
+            if (zone != null) fmt.timeZone = zone
+            fmt.parse(body)
         } catch (err: Exception) {
             null
         }
     }
 
-    private val iso_: DateFormat
-        get() = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+    /* "+05:30" or "-0700" at the very end, after the time. */
+    private val OFFSET = Regex("""(?<=\d)[+-]\d{2}:?\d{2}$""")
 }

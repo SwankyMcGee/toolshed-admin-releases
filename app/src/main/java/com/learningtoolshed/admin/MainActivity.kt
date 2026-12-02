@@ -11,6 +11,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,11 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
+    /* Retained across recreation, and cleared — its coroutines
+       cancelled — when the Activity finishes for good. It used to be
+       built with `InboxViewModel(application)`, which did neither. */
+    private val vm: InboxViewModel by viewModels()
+
     /* Android 13+ needs a runtime grant for the one notification that
        matters: "an idea just landed". If refused, the app still works —
        the inbox is the point, the ping is a convenience. */
@@ -53,8 +59,6 @@ class MainActivity : ComponentActivity() {
            app opens. */
         SyncScheduler.schedulePeriodic(this)
         SyncScheduler.requestNow(this)
-
-        val vm = InboxViewModel(application)
 
         /* Edge to edge: the app draws behind the status and navigation
            bars, and Compose pads its own top bar and tab bar. Before
@@ -78,6 +82,7 @@ class MainActivity : ComponentActivity() {
                button is pressed. A release published while the app is
                open should be findable without force-quitting it. */
             var update by remember { mutableStateOf<UpdateInfo?>(null) }
+            var lastSilentAt by remember { mutableStateOf(0L) }
             var lastUpdateCheck by remember { mutableStateOf(0L) }
             val scope = rememberCoroutineScope()
 
@@ -239,16 +244,44 @@ class MainActivity : ComponentActivity() {
             }
 
             /* On launch: ask the server how it wants to be signed in
-               to, and if a Google session is already known, use it
-               without showing anything. A failure here is ordinary —
-               a fresh install has no granted account yet — so it is
-               swallowed and the Settings button is left to do the
-               work. */
+               to, then make sure the token we send is one it will take.
+
+               Google ID tokens last an hour. Until v1.17 a stored token
+               was sent as it was, however old: open the app the next
+               morning and every read came back "token expired", the
+               session was dropped, and you had to sign in by hand. Now a
+               token past 50 minutes is swapped for a fresh one silently
+               before anything is read. Nothing is drawn unless Google
+               itself has to ask; a fresh install, with no account
+               granted yet, fails quietly and Settings does the work.
+
+               Either way, `start` or `onSignedIn` then loads the
+               registry and the inbox — before v1.17 nothing did on a
+               normal launch, so the inbox opened empty. */
             LaunchedEffect(Unit) {
-                /* One call: it both fills in what Settings shows and
-                   tells us whether a silent attempt can work. */
                 val cfg = vm.loadAuth()
-                if (vm.hasStoredSession()) return@LaunchedEffect
+                val canAsk = cfg != null && cfg.google && cfg.clientId.isNotBlank()
+                if (vm.hasFreshSession() || !canAsk) {
+                    vm.start()
+                    return@LaunchedEffect
+                }
+                lastSilentAt = SystemClock.elapsedRealtime()
+                GoogleAuth.trySilent(this@MainActivity, cfg!!.clientId, scope) { result ->
+                    if (result is GoogleAuth.Result.SignedIn) vm.onSignedIn(result.idToken)
+                    else vm.start()
+                }
+            }
+
+            /* The server refused the token mid-session (it expired while
+               the app was open). Ask for a new one the same silent way,
+               at most once a minute so a server that keeps refusing
+               cannot loop. */
+            LaunchedEffect(state.reauthRequest) {
+                if (state.reauthRequest == 0) return@LaunchedEffect
+                val now = SystemClock.elapsedRealtime()
+                if (lastSilentAt != 0L && now - lastSilentAt < SILENT_GAP_MS) return@LaunchedEffect
+                lastSilentAt = now
+                val cfg = withContext(Dispatchers.IO) { vm.authConfigNow() }
                 if (cfg == null || !cfg.google || cfg.clientId.isBlank()) return@LaunchedEffect
                 GoogleAuth.trySilent(this@MainActivity, cfg.clientId, scope) { result ->
                     if (result is GoogleAuth.Result.SignedIn) vm.onSignedIn(result.idToken)
@@ -271,13 +304,12 @@ class MainActivity : ComponentActivity() {
                     onSaveNote = vm::saveNote,
                     onLoadReplies = vm::loadReplies,
                     onSendReply = { id, body -> vm.addReply(id, body) },
-                    onShareReply = { body -> shareReply(body) },
+                    onShareReply = { to, body -> shareReply(to, body) },
                     onSaveConnection = vm::saveConnection,
                     onSignIn = { signIn() },
                     onSignOut = { vm.signOut() },
                     onDismissMessage = vm::dismissMessage,
                     onLoadUsage = vm::loadUsage,
-                    onLoadManifest = vm::loadManifest,
                     /* The update cards are part of the layout, above the
                        tabs, so they can't cover them. */
                     banner = {
@@ -347,16 +379,23 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 
-    /** Open the admin's mail app with a pre-filled reply. The reply
-        is saved in the thread first (by the ViewModel); this just
-        hands the text to the mail client. */
-    private fun shareReply(body: String) {
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "message/rfc822"
+    /** Open a mail app with the reply addressed and written. The Ideas
+        Engine stores replies but sends no mail (Code.gs has no MailApp),
+        so this is the step that actually reaches the person. Before
+        v1.17 the "To" line was left empty, though the address was
+        right there on the idea. mailto: so only mail apps answer. */
+    private fun shareReply(to: String, body: String) {
+        val send = Intent(Intent.ACTION_SENDTO).apply {
+            data = android.net.Uri.parse("mailto:")
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(to))
             putExtra(Intent.EXTRA_SUBJECT, "Re: The Learning Toolshed — your idea")
             putExtra(Intent.EXTRA_TEXT, body)
         }
-        startActivity(Intent.createChooser(send, "Send reply"))
+        try {
+            startActivity(Intent.createChooser(send, "Email the reply"))
+        } catch (err: android.content.ActivityNotFoundException) {
+            /* No mail app. The reply is already saved in the thread. */
+        }
     }
 
     private companion object {
@@ -364,5 +403,8 @@ class MainActivity : ComponentActivity() {
            hour per address. One check per launch is nothing; one per
            refresh could be. */
         const val UPDATE_CHECK_GAP_MS = 60_000L
+
+        /* The least time between two silent sign-in attempts. */
+        const val SILENT_GAP_MS = 60_000L
     }
 }
