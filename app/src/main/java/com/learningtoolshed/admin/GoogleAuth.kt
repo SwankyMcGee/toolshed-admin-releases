@@ -49,6 +49,9 @@ object GoogleAuth {
     sealed class Result {
         data class SignedIn(val idToken: String) : Result()
         data class Failed(val message: String) : Result()
+
+        /** The person closed the picker. Not an error: nothing to show. */
+        object Cancelled : Result()
     }
 
     /**
@@ -83,7 +86,10 @@ object GoogleAuth {
                     .map { readToken(it) }
                     .fold(
                         onSuccess = { Result.SignedIn(it) },
-                        onFailure = { Result.Failed(describe(it)) }
+                        onFailure = {
+                            if (it is GetCredentialCancellationException) Result.Cancelled
+                            else Result.Failed(describe(it))
+                        }
                     )
             )
         }

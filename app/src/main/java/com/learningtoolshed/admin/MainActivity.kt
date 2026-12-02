@@ -7,7 +7,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,12 +55,24 @@ class MainActivity : ComponentActivity() {
         SyncScheduler.requestNow(this)
 
         val vm = InboxViewModel(application)
+
+        /* Edge to edge: the app draws behind the status and navigation
+           bars, and Compose pads its own top bar and tab bar. Before
+           this, the theme painted the status bar the calm palette's white
+           whatever palette was picked — a white strip with dark icons
+           over the top of the dark and midnight palettes. */
+        applySystemBars(vm.paletteId)
+
         setContent {
             val state by vm.state.collectAsStateWithLifecycle()
 
             /* The palette is app-local, so it survives rotation but is
                read straight from the ViewModel to keep one source. */
             var palette by remember { mutableStateOf(vm.paletteId) }
+
+            /* Light or dark bar icons follow the palette, not the phone's
+               dark-mode setting: it's the palette that's behind them. */
+            LaunchedEffect(palette) { applySystemBars(palette) }
 
             /* Update check: on launch, and again whenever the refresh
                button is pressed. A release published while the app is
@@ -121,8 +135,15 @@ class MainActivity : ComponentActivity() {
                    not, the file is a leftover from an install that
                    already happened and can go. */
                 val apk = UpdateDownloader.apkFile(this@MainActivity)
-                if (apk.exists() && apk.length() > 0L) {
-                    if (info != null) {
+                if (apk.exists()) {
+                    /* Only a complete APK that is newer than this build
+                       goes to the installer. A half-finished download
+                       (the app was closed mid-way) or one that's already
+                       been installed is deleted instead. */
+                    val usable = withContext(Dispatchers.IO) {
+                        UpdateInstaller.isUsableUpdate(this@MainActivity, apk)
+                    }
+                    if (info != null && usable) {
                         UpdateInstaller.install(this@MainActivity, apk)
                     } else {
                         apk.delete()
@@ -145,14 +166,29 @@ class MainActivity : ComponentActivity() {
                        running, 8 successful, 16 failed. */
                     when (UpdateDownloader.statusOf(this@MainActivity)) {
                         DownloadManager.STATUS_SUCCESSFUL -> {
-                            downloading = false
                             /* The APK is on disk and we're in the
-                               foreground: open the installer now. */
-                            UpdateInstaller.install(
-                                this@MainActivity,
-                                UpdateDownloader.apkFile(this@MainActivity)
-                            )
+                               foreground: open the installer now — once
+                               it has been checked to be a whole, newer
+                               copy of this app.
+
+                               The check comes before `downloading = false`
+                               on purpose: that flag is this effect's key,
+                               so flipping it first would cancel the effect
+                               at the check's suspension point and the
+                               installer would never open. */
+                            val apk = UpdateDownloader.apkFile(this@MainActivity)
+                            val usable = withContext(Dispatchers.IO) {
+                                UpdateInstaller.isUsableUpdate(this@MainActivity, apk)
+                            }
+                            downloading = false
                             UpdateDownloader.clear()
+                            if (usable) {
+                                UpdateInstaller.install(this@MainActivity, apk)
+                            } else {
+                                apk.delete()
+                                downloadFailed =
+                                    "The file that came down isn't a newer Toolshed Admin. Try again from the releases page."
+                            }
                         }
 
                         DownloadManager.STATUS_FAILED -> {
@@ -195,6 +231,7 @@ class MainActivity : ComponentActivity() {
                             when (result) {
                                 is GoogleAuth.Result.SignedIn -> vm.onSignedIn(result.idToken)
                                 is GoogleAuth.Result.Failed -> vm.onSignInFailed(result.message)
+                                GoogleAuth.Result.Cancelled -> vm.onSignInCancelled()
                             }
                         }
                     )
@@ -246,7 +283,7 @@ class MainActivity : ComponentActivity() {
                     banner = {
                         Column(
                             modifier = Modifier.padding(
-                                start = 14.dp, end = 14.dp, top = 8.dp
+                                start = Space.gutter, end = Space.gutter, top = 8.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -297,6 +334,17 @@ class MainActivity : ComponentActivity() {
            in another app for 30 seconds and something may have
            arrived." */
         SyncScheduler.requestNow(this)
+    }
+
+    /** Transparent bars, with icons that read against the palette. */
+    private fun applySystemBars(paletteId: String) {
+        val transparent = android.graphics.Color.TRANSPARENT
+        val style = if (isDark(paletteById(paletteId).bg)) {
+            SystemBarStyle.dark(transparent)
+        } else {
+            SystemBarStyle.light(transparent, transparent)
+        }
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 
     /** Open the admin's mail app with a pre-filled reply. The reply

@@ -1,16 +1,20 @@
 package com.learningtoolshed.admin
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /* ============================================================
@@ -43,48 +46,75 @@ import androidx.compose.ui.unit.dp
    Play Protect may scan it too, for the same reason.
    ============================================================ */
 
-/** "Downloading 43% — the installer will open on its own." */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** A card the update cards share: accent wash, an icon in a soft
+    circle, a title and a line, and room for actions under them. */
+@Composable
+private fun UpdateCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+    primary: Boolean = true,
+    extra: (@Composable () -> Unit)? = null
+) {
+    val c = MaterialTheme.toolshed
+    Card(modifier = modifier, primary = primary, contentPadding = 16.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(if (primary) c.surface else c.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = c.text
+                    )
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.dim
+                    )
+                }
+            }
+            extra?.invoke()
+        }
+    }
+}
+
+/** The download is running. The bar is indeterminate: DownloadManager
+    is only asked whether it has finished, not how far it has got, so a
+    bar drawn full (as before v2) claimed a progress nobody measured. */
 @Composable
 fun DownloadProgressCard(
     onCancel: () -> Unit
 ) {
     val c = MaterialTheme.toolshed
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surface)
-            .border(1.dp, c.accent, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+    UpdateCard(
+        icon = Icons.Outlined.Download,
+        title = "Downloading the update…",
+        body = "The installer opens on its own when it finishes."
     ) {
-        Text(
-            text = "Downloading the update…",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = c.text
-        )
         LinearProgressIndicator(
-            progress = { 1f },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp)),
+                .height(6.dp)
+                .clip(RoundedCornerShape(Radius.pill)),
             color = c.accent,
-            trackColor = c.surface2
+            trackColor = c.surface
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "The installer opens when it finishes.",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.dim,
-                modifier = Modifier.weight(1f)
-            )
-            PillButton(text = "Cancel", onClick = onCancel)
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.weight(1f))
+            TextAction(text = "Cancel", onClick = onCancel)
         }
     }
 }
@@ -94,27 +124,12 @@ fun UpdateFailedCard(
     reason: String,
     onDismiss: () -> Unit
 ) {
-    val c = MaterialTheme.toolshed
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surface)
-            .border(1.dp, c.border, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    UpdateCard(
+        icon = Icons.Outlined.ErrorOutline,
+        title = "The update didn't download",
+        body = reason,
+        primary = false
     ) {
-        Text(
-            text = "The update didn't download",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = c.text
-        )
-        Text(
-            text = reason,
-            style = MaterialTheme.typography.bodySmall,
-            color = c.dim
-        )
         PillButton(text = "Dismiss", onClick = onDismiss)
     }
 }
@@ -127,39 +142,26 @@ fun UpdateBanner(
     onDownload: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val c = MaterialTheme.toolshed
-    Box(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.surface)
-                .border(1.dp, c.accent, RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    UpdateCard(
+        icon = Icons.Outlined.SystemUpdate,
+        title = "Update available — v$versionName",
+        body = "One tap downloads it; Android asks you to confirm the install.",
+        modifier = modifier
+    ) {
+        /* The two actions sit on their own line and wrap when the
+           screen is narrow. Beside the message they needed ~220dp,
+           which a phone in portrait doesn't have. */
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "Update available — v$versionName",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = c.text
+            PillButton(
+                text = "Download",
+                filled = true,
+                icon = Icons.Outlined.Download,
+                onClick = onDownload
             )
-            Text(
-                text = "Download the latest APK from the releases page.",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.dim
-            )
-
-            /* The two actions sit on their own line and wrap when the
-               screen is narrow. Beside the message they needed ~220dp,
-               which a phone in portrait doesn't have. */
-            androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PillButton(text = "Download", filled = true, onClick = onDownload)
-                PillButton(text = "Dismiss", onClick = onDismiss)
-            }
+            TextAction(text = "Not now", onClick = onDismiss)
         }
     }
 }

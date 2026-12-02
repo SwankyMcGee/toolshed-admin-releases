@@ -34,7 +34,10 @@ object UpdateChecker {
     private const val REPO = "SwankyMcGee/toolshed-admin-releases"
     private const val API = "https://api.github.com/repos/$REPO/releases/latest"
 
-    fun check(currentVersionCode: Int): UpdateInfo? {
+    fun check(
+        currentVersionCode: Int,
+        currentVersionName: String = BuildConfig.VERSION_NAME
+    ): UpdateInfo? {
         return try {
             val conn = (URL(API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -43,49 +46,84 @@ object UpdateChecker {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "ToolshedAdmin/$currentVersionCode")
             }
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
-
-            val json = JSONObject(text)
-            val body = json.optString("body", "")
-            val tagName = json.optString("tag_name", "")
-
-            /* Parse "versionCode: 2" from the release body. Fall back
-               to the tag name ("v1.1" → 1, "v1.2" → 2) if the body
-               doesn't have it. */
-            val remoteCode = Regex("""versionCode:\s*(\d+)""").find(body)?.groupValues?.get(1)?.toIntOrNull()
-                ?: parseCodeFromTag(tagName)
-                ?: return null
-
-            if (remoteCode <= currentVersionCode) return null
-
-            /* The first APK asset is the one to download. */
-            val assets = json.optJSONArray("assets")
-            val downloadUrl = if (assets != null && assets.length() > 0) {
-                assets.getJSONObject(0).optString("browser_download_url", "")
-            } else {
-                ""
+            val text = try {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
             }
-            if (downloadUrl.isBlank()) return null
-
-            val remoteName = Regex("""versionName:\s*(\S+)""").find(body)?.groupValues?.get(1)
-                ?: tagName.removePrefix("v")
-
-            UpdateInfo(
-                versionCode = remoteCode,
-                versionName = remoteName,
-                downloadUrl = downloadUrl
-            )
+            parseRelease(JSONObject(text), currentVersionCode, currentVersionName)
         } catch (err: Exception) {
             null   // offline, rate-limited, no release yet — stay quiet
         }
     }
 
-    /** "v1.1" -> 1, "v1.2" -> 2, "v2.0" -> 2 (major). */
-    private fun parseCodeFromTag(tag: String): Int? {
-        val m = Regex("""v?(\d+)\.(\d+)""").find(tag) ?: return null
-        val major = m.groupValues[1].toIntOrNull() ?: return null
-        val minor = m.groupValues[2].toIntOrNull() ?: return null
-        return major * 1000 + minor
+    /**
+     * The decision, separated from the network so it can be tested.
+     *
+     * Newer means: the body's `versionCode:` is higher than ours, or —
+     * when a release was published without that line — the tag's
+     * version name is higher than ours, compared part by part.
+     *
+     * The old fallback turned the tag into a number (`v1.15` → 1015)
+     * and compared that with the real versionCode (16), so a release
+     * missing the line was "newer" forever and the banner offered the
+     * same build on every launch. Names are compared with names now.
+     */
+    internal fun parseRelease(
+        json: JSONObject,
+        currentVersionCode: Int,
+        currentVersionName: String
+    ): UpdateInfo? {
+        val body = json.optString("body", "")
+        val tagName = json.optString("tag_name", "")
+        val tagVersion = tagName.removePrefix("v").trim()
+
+        val remoteCode = Regex("""versionCode:\s*(\d+)""")
+            .find(body)?.groupValues?.get(1)?.toIntOrNull()
+
+        val newer = if (remoteCode != null) {
+            remoteCode > currentVersionCode
+        } else {
+            compareVersionNames(tagVersion, currentVersionName) > 0
+        }
+        if (!newer) return null
+
+        val downloadUrl = apkAssetUrl(json) ?: return null
+
+        val remoteName = Regex("""versionName:\s*(\S+)""").find(body)?.groupValues?.get(1)
+            ?: tagVersion
+
+        return UpdateInfo(
+            versionCode = remoteCode ?: 0,
+            versionName = remoteName,
+            downloadUrl = downloadUrl
+        )
+    }
+
+    /** The first asset that is an APK. A release can carry other files
+        (checksums, notes, a zip); downloading one of those and handing
+        it to the installer only produces "problem parsing the package". */
+    internal fun apkAssetUrl(json: JSONObject): String? {
+        val assets = json.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val name = asset.optString("name", "")
+            val url = asset.optString("browser_download_url", "")
+            if (url.isNotBlank() && name.endsWith(".apk", ignoreCase = true)) return url
+        }
+        return null
+    }
+
+    /** "1.15" vs "1.9" → positive (15 > 9, not "1.15" < "1.9" as text).
+        Missing parts count as 0, so "1.2" equals "1.2.0". Anything that
+        isn't a number in a part counts as 0 rather than throwing. */
+    internal fun compareVersionNames(a: String, b: String): Int {
+        val left = a.split('.', '-').map { it.toIntOrNull() ?: 0 }
+        val right = b.split('.', '-').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(left.size, right.size)) {
+            val diff = left.getOrElse(i) { 0 }.compareTo(right.getOrElse(i) { 0 })
+            if (diff != 0) return diff
+        }
+        return 0
     }
 }

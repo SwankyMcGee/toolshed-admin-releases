@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -58,37 +59,32 @@ fun UsageScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 14.dp, end = 14.dp, top = 10.dp, bottom = 28.dp
+                start = Space.gutter, end = Space.gutter, top = 8.dp, bottom = 28.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(Space.stack)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Usage",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = c.text
-                        )
-                        Text(
-                            text = "Page views and time spent, from the site's own tracking.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.dim
-                        )
+                ScreenHeader(
+                    title = "Usage",
+                    subtitle = "Page views and time spent, from the site's own tracking.",
+                    trailing = {
+                        if (state.loadingUsage) {
+                            Box(
+                                modifier = Modifier.size(48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = c.accent,
+                                    trackColor = c.surface2
+                                )
+                            }
+                        } else {
+                            HeaderIconButton(label = "Refresh", onClick = onRefresh) { IconRefresh() }
+                        }
                     }
-                    if (state.loadingUsage) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = c.accent
-                        )
-                    } else {
-                        HeaderIconButton(label = "Refresh", onClick = onRefresh) { IconRefresh() }
-                    }
-                }
+                )
             }
 
             /* ---------- nothing yet / error ---------- */
@@ -107,20 +103,11 @@ fun UsageScreen(
 
             if (!state.loadingUsage && usage.views == 0) {
                 item {
-                    Card {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = state.usageError ?: "No visits recorded yet",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = c.text
-                            )
-                            Text(
-                                text = "Usage appears here once the site's tracking has recorded a visit. Open a page on the site and come back.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.dim
-                            )
-                        }
-                    }
+                    ChartCard(
+                        title = state.usageError ?: "No visits recorded yet",
+                        subtitle = "Usage appears here once the site's tracking has recorded a visit. Open a page on the site and come back.",
+                        primary = true
+                    ) {}
                 }
             }
 
@@ -128,7 +115,7 @@ fun UsageScreen(
                 /* ---------- headline numbers ---------- */
 
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.stack)) {
                         StatCard(
                             label = "Page views",
                             value = usage.views.toString(),
@@ -145,24 +132,16 @@ fun UsageScreen(
                 /* ---------- daily views ---------- */
 
                 item {
-                    Card {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "Views per day",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = c.text
-                            )
-                            Text(
-                                text = "Last 30 days" + dateRange(usage),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.dim
-                            )
-                            BarChart(
-                                data = usage.perDay,
-                                barColor = c.accent,
-                                labelColor = c.dim
-                            )
-                        }
+                    ChartCard(
+                        title = "Views per day",
+                        subtitle = "Last 30 days" + dateRange(usage)
+                    ) {
+                        BarChart(
+                            data = usage.perDay,
+                            barColor = c.accent,
+                            labelColor = c.dim,
+                            trackColor = c.surface2
+                        )
                     }
                 }
 
@@ -170,25 +149,16 @@ fun UsageScreen(
 
                 if (usage.byTool.isNotEmpty()) {
                     item {
-                        Card {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    text = "By tool",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = c.text
-                                )
-                                Text(
-                                    text = "Every page belonging to each tool, summed.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.dim
-                                )
-                                UsageBars(
-                                    stats = usage.byTool,
-                                    textColor = c.text,
-                                    trackColor = c.surface2,
-                                    barColor = c.accent
-                                )
-                            }
+                        ChartCard(
+                            title = "By tool",
+                            subtitle = "Every page belonging to each tool, summed."
+                        ) {
+                            UsageBars(
+                                stats = usage.byTool,
+                                textColor = c.text,
+                                trackColor = c.surface2,
+                                barColor = c.accent
+                            )
                         }
                     }
                 }
@@ -198,24 +168,15 @@ fun UsageScreen(
                 val withViews = usage.byResource.filter { it.views > 0 }
                 if (withViews.isNotEmpty()) {
                     item {
-                        Card {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    text = "Resource pages",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = c.text
-                                )
-                                Text(
-                                    text = "Staff guides, most-read first. Average time is per view.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.dim
-                                )
-                                ResourceRows(
-                                    stats = withViews,
-                                    textColor = c.text,
-                                    dimColor = c.dim
-                                )
-                            }
+                        ChartCard(
+                            title = "Resource pages",
+                            subtitle = "Staff guides, most-read first. Average time is per view."
+                        ) {
+                            ResourceRows(
+                                stats = withViews,
+                                textColor = c.text,
+                                dimColor = c.dim
+                            )
                         }
                     }
                 }
@@ -223,20 +184,13 @@ fun UsageScreen(
                 /* ---------- top pages ---------- */
 
                 item {
-                    Card {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "Most-used pages",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = c.text
-                            )
-                            UsageBars(
-                                stats = usage.topPages,
-                                textColor = c.text,
-                                trackColor = c.surface2,
-                                barColor = c.accent
-                            )
-                        }
+                    ChartCard(title = "Most-used pages") {
+                        UsageBars(
+                            stats = usage.topPages,
+                            textColor = c.text,
+                            trackColor = c.surface2,
+                            barColor = c.accent
+                        )
                     }
                 }
 
@@ -248,25 +202,17 @@ fun UsageScreen(
 
                 if (usage.unmapped.isNotEmpty()) {
                     item {
-                        Card(primary = true) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = "Not in the registry",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = c.text
-                                )
-                                Text(
-                                    text = "These paths were visited but aren't in site-manifest.json, so they can't be grouped under a tool. Add them there and they'll file themselves.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.dim
-                                )
-                                UsageBars(
-                                    stats = usage.unmapped,
-                                    textColor = c.text,
-                                    trackColor = c.surface2,
-                                    barColor = c.accent
-                                )
-                            }
+                        ChartCard(
+                            title = "Not in the registry",
+                            subtitle = "These paths were visited but aren't in site-manifest.json, so they can't be grouped under a tool. Add them there and they'll file themselves.",
+                            primary = true
+                        ) {
+                            UsageBars(
+                                stats = usage.unmapped,
+                                textColor = c.text,
+                                trackColor = c.surface,
+                                barColor = c.accent
+                            )
                         }
                     }
                 }
@@ -291,9 +237,8 @@ fun UsageScreen(
     }
 }
 
-/** Horizontal bars: label, count, and average time on the right.
-    The bar is a fraction of its track rather than a fixed number of
-    dp, so its length stays true whatever the screen width is. */
+/** Horizontal bars: label, a pill that is a true fraction of its
+    track, and the count. */
 @Composable
 private fun UsageBars(
     stats: List<UsageStat>,
@@ -302,49 +247,53 @@ private fun UsageBars(
     barColor: androidx.compose.ui.graphics.Color
 ) {
     val max = stats.maxOfOrNull { it.views }?.coerceAtLeast(1) ?: 1
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         stats.forEach { stat ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = stat.label,
                     style = MaterialTheme.typography.bodySmall,
                     color = textColor,
-                    modifier = Modifier.width(92.dp),
+                    modifier = Modifier.width(104.dp),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(Radius.pill))
                         .background(trackColor)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(stat.views.toFloat() / max)
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(barColor)
-                    )
+                    if (stat.views > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(stat.views.toFloat() / max)
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(barColor)
+                        )
+                    }
                 }
                 Text(
                     text = stat.views.toString(),
                     style = MaterialTheme.typography.bodySmall,
                     color = textColor,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.width(34.dp)
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(36.dp)
                 )
             }
         }
     }
 }
 
-/** Resource pages: one row each, with views and average time. */
+/** Resource pages: one row each, the title on the left, views and
+    average time stacked on the right. */
 @Composable
 private fun ResourceRows(
     stats: List<UsageStat>,
@@ -356,54 +305,32 @@ private fun ResourceRows(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.toolshed.surface2)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = stat.label,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = textColor,
                     modifier = Modifier.weight(1f)
                 )
-                Text(
-                    text = "${stat.views} views",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = dimColor
-                )
-                Box(modifier = Modifier.width(8.dp))
-                Text(
-                    text = formatDuration(stat.averageSeconds) + " avg",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = dimColor,
-                    fontWeight = FontWeight.Bold
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = formatDuration(stat.averageSeconds) + " avg",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = textColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${stat.views} views",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = dimColor
+                    )
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun StatCard(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    val c = MaterialTheme.toolshed
-    Card(modifier = modifier, primary = true) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                color = c.accent,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = c.dim
-            )
         }
     }
 }

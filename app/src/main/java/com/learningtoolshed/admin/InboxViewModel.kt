@@ -203,6 +203,12 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(signingIn = false, signInError = message)
     }
 
+    /** Closing the account picker is someone changing their mind, not a
+        failure: stop waiting, and say nothing. */
+    fun onSignInCancelled() {
+        _state.value = _state.value.copy(signingIn = false, signInError = null)
+    }
+
     /** Forget the Google session on this device. The server's allowlist
         is the other half — removing an address there is what actually
         shuts someone out. */

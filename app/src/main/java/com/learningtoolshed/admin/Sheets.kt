@@ -9,20 +9,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lightbulb
@@ -38,24 +43,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /* ============================================================
-   The three sheets: one idea, the connection, the palettes.
+   The three sheets: one idea, settings, the palettes.
 
    They are Dialogs rather than a ModalBottomSheet so they behave the
    same on a phone and a tablet, and so the inbox behind them never
-   moves — the site's palette panel is a drop-down, not a page.
+   moves. v2 gives them the shape of a modern bottom sheet anyway: a
+   28dp top, a grab handle, and a header with the sheet's name and a
+   close button — so the old "Close" pill at the bottom is gone.
    ============================================================ */
 
-private fun sheetShape() = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+private fun sheetShape() = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)
 
 @Composable
 private fun SheetFrame(
     onDismiss: () -> Unit,
+    title: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = MaterialTheme.toolshed
@@ -83,19 +92,67 @@ private fun SheetFrame(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 560.dp)
+                    .widthIn(max = 600.dp)
                     .clip(sheetShape())
                     .background(c.surface)
                     .border(1.dp, c.border, sheetShape())
                     .verticalScroll(rememberScrollState())
                     .imePadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                /* The grab handle. Decorative — dismissing is a tap
+                   outside, back, or the close button — but it says
+                   "sheet" at a glance. */
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .width(40.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .background(c.border)
+                )
+
+                if (title != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = c.text,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CloseButton(onDismiss)
+                    }
+                }
+
                 content()
             }
         }
+    }
+}
+
+@Composable
+private fun CloseButton(onClick: () -> Unit) {
+    val c = MaterialTheme.toolshed
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(c.surface2)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            Icons.Outlined.Close,
+            contentDescription = "Close",
+            tint = c.text,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -122,44 +179,58 @@ fun IdeaSheet(
     val email = EmailLooks.extract(idea.name)
 
     SheetFrame(onDismiss = onClose) {
+        /* Header: what kind of idea, and when — with the close button
+           where a thumb expects it. */
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MetaChip(
-                text = idea.type.uppercase(),
+                text = if (idea.isFeature) "Feature" else "Tool",
                 accent = true,
                 icon = if (idea.isFeature) Icons.Outlined.Lightbulb else Icons.Outlined.Construction
             )
             if (idea.isFeature && idea.tool.isNotBlank()) {
-                MetaChip(text = idea.tool)
+                MetaChip(text = idea.tool, modifier = Modifier.weight(1f, fill = false))
             }
-            Box(modifier = Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             Text(
                 text = Clock.relative(idea.whenIso),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.dim
             )
+            CloseButton(onClose)
         }
 
-        /* The idea is what the sheet was opened for, so it leads at the
-           size a headline would. */
+        /* The idea is what the sheet was opened for, so it leads, large. */
         Text(
             text = idea.idea,
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Normal,
+            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
+            lineHeight = MaterialTheme.typography.bodyLarge.lineHeight,
             color = c.text
         )
 
         if (idea.name.isNotBlank()) {
-            Text(
-                text = "From " + idea.name,
-                style = MaterialTheme.typography.bodySmall,
-                color = c.dim
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Initial(idea.name, size = 30.dp)
+                Column {
+                    Eyebrow("From")
+                    Text(
+                        text = idea.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.text
+                    )
+                }
+            }
         }
 
-        SectionHeader("Where it's got to")
+        SectionHeader("Status")
 
         /* Five statuses scroll sideways rather than squeezing the text
            on a small phone. */
@@ -183,12 +254,17 @@ fun IdeaSheet(
         TextFieldLike(
             value = note,
             onValueChange = { note = it },
-            minLines = 3
+            minLines = 3,
+            placeholder = "Only you see this. It's kept in the sheet's Note column."
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton(text = "Save note", filled = true, onClick = { onSaveNote(note) })
-            PillButton(text = "Close", onClick = onClose)
+        /* Save only lights up when there's something to save, so a
+           tap that does nothing is never offered. */
+        if (note != idea.note) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(text = "Save note", filled = true, onClick = { onSaveNote(note) })
+                TextAction(text = "Undo", onClick = { note = idea.note })
+            }
         }
 
         /* ---------- replies ---------- */
@@ -212,9 +288,23 @@ fun IdeaSheet(
                 )
             }
 
-            replies.forEach { reply ->
-                Card {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            /* Each reply as a bubble on the second surface: the thread
+               reads as a conversation, not a stack of cards. */
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                replies.forEach { reply ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = 6.dp, topEnd = Radius.card,
+                                    bottomStart = Radius.card, bottomEnd = Radius.card
+                                )
+                            )
+                            .background(c.surface2)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -227,7 +317,10 @@ fun IdeaSheet(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = Clock.relative(reply.whenIso),
+                                /* A reply that has no timestamp yet is
+                                   the one just written. */
+                                text = if (reply.whenIso.isBlank()) "Just now"
+                                else Clock.relative(reply.whenIso),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.dim
                             )
@@ -239,28 +332,32 @@ fun IdeaSheet(
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
             }
 
             TextFieldLike(
                 value = replyDraft,
                 onValueChange = { replyDraft = it },
-                minLines = 3
+                minLines = 3,
+                placeholder = "Write a reply to $email"
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(
-                    text = "Send",
-                    filled = true,
-                    onClick = {
-                        onSendReply(replyDraft)
-                        replyDraft = ""
-                    }
-                )
-                /* Hand the draft to the mail app instead — the reply
-                   is still saved in the thread, but goes out from the
-                   admin's own mail client. */
-                if (replyDraft.isNotBlank()) {
+            if (replyDraft.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PillButton(
+                        text = "Send",
+                        filled = true,
+                        icon = Icons.AutoMirrored.Outlined.Send,
+                        onClick = {
+                            onSendReply(replyDraft)
+                            replyDraft = ""
+                        }
+                    )
+                    /* Hand the draft to the mail app instead — the reply
+                       is still saved in the thread, but goes out from the
+                       admin's own mail client. */
                     TextAction(
                         text = "Open in mail",
                         onClick = {
@@ -274,7 +371,7 @@ fun IdeaSheet(
     }
 }
 
-/* ---------- connection ---------- */
+/* ---------- settings ---------- */
 
 @Composable
 fun SettingsSheet(
@@ -292,63 +389,42 @@ fun SettingsSheet(
     var url by remember { mutableStateOf(client.endpoint) }
     val c = MaterialTheme.toolshed
 
-    SheetFrame(onDismiss = onDismiss) {
-        BrandMarkH(height = 36.dp)
-        Text(
-            text = "Connection",
-            style = MaterialTheme.typography.titleMedium,
-            color = c.text
-        )
+    SheetFrame(onDismiss = onDismiss, title = "Settings") {
 
         /* ---------- Google sign-in ----------
            The only way in. The button is offered only when the server
            says it will accept one — a deployment that has not set up
            Google gets an explanation instead of a dead button. */
-        if (googleReady) {
-            Text(
-                text = "SIGN IN",
-                style = MaterialTheme.typography.labelMedium,
-                color = c.dim
-            )
+        Eyebrow("Account")
 
+        if (googleReady) {
             if (signedInEmail != null) {
-                /* The account as a card: an initial in a tinted circle,
+                /* The account as a row: an initial in a tinted circle,
                    the address beside it, and sign-out as a quiet verb
                    rather than a button that competes with the address. */
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Radius.field))
                         .background(c.surface2)
-                        .border(1.dp, c.border, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(c.accent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = signedInEmail.first().uppercase(),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = c.accent
-                        )
-                    }
+                    Initial(signedInEmail, size = 40.dp)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Signed in as",
+                            text = "Signed in",
                             style = MaterialTheme.typography.bodySmall,
                             color = c.dim
                         )
                         Text(
                             text = signedInEmail,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = c.text,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
                     TextAction(text = "Sign out", onClick = onSignOut)
@@ -360,37 +436,28 @@ fun SettingsSheet(
                     color = c.dim
                 )
                 PillButton(
-                    text = if (signingIn) "Signing in…" else "Sign in with Google",
-                    filled = true,
+                    text = if (signingIn) "Waiting for Google…" else "Sign in with Google",
+                    filled = !signingIn,
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onSignIn
                 )
-                if (signingIn) {
-                    /* The picker is Google's own, over the top of this
-                       sheet, so there is nothing to draw here — only the
-                       line that says the app is waiting. */
-                    Text(
-                        text = "Waiting for Google…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.dim
-                    )
-                }
             }
 
             signInError?.let { message ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(c.accent.copy(alpha = 0.10f))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .clip(RoundedCornerShape(Radius.field))
+                        .background(c.accentSoft)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
                         Icons.Outlined.ErrorOutline,
                         contentDescription = null,
                         tint = c.accent,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = message,
@@ -407,17 +474,15 @@ fun SettingsSheet(
             )
         }
 
-        Text(
-            text = "ENDPOINT",
-            style = MaterialTheme.typography.labelMedium,
-            color = c.dim
-        )
+        SectionHeader("Ideas Engine endpoint")
         TextFieldLike(
             value = url,
             onValueChange = { url = it },
-            minLines = 2
+            minLines = 2,
+            placeholder = "https://script.google.com/macros/s/…/exec"
         )
 
+        Spacer(Modifier.height(2.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -432,7 +497,7 @@ fun SettingsSheet(
 
             /* The build, quietly, at the end: the one thing to read out
                when someone reports a problem. */
-            Box(modifier = Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             Text(
                 text = "v${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodySmall,
@@ -444,6 +509,9 @@ fun SettingsSheet(
 
 /* ---------- palettes ---------- */
 
+/** The eleven palettes as preview tiles, two to a row: each tile is a
+    tiny picture of the app in that palette — page, a card, an accent
+    button — so you choose by how it looks rather than by its name. */
 @Composable
 fun PaletteSheet(
     selected: String,
@@ -451,51 +519,141 @@ fun PaletteSheet(
     onDismiss: () -> Unit
 ) {
     val c = MaterialTheme.toolshed
-    SheetFrame(onDismiss = onDismiss) {
-        Text(
-            text = "Palette",
-            style = MaterialTheme.typography.titleMedium,
-            color = c.text
-        )
+    SheetFrame(onDismiss = onDismiss, title = "Palette") {
         Text(
             text = "The same eleven as the site and the timer.",
             style = MaterialTheme.typography.bodySmall,
             color = c.dim
         )
 
-        PALETTES.forEach { p ->
-            val on = p.id == selected
+        PALETTES.chunked(2).forEach { pair ->
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (on) c.surface2 else c.surface)
-                    .border(1.dp, if (on) c.accent else c.border, RoundedCornerShape(10.dp))
-                    .clickable { onPick(p.id) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    listOf(p.bg, p.surface2, p.text, p.accent).forEach { swatch ->
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(swatch)
-                                .border(1.dp, c.border, RoundedCornerShape(4.dp))
-                        )
-                    }
+                pair.forEach { p ->
+                    PaletteTile(
+                        palette = p,
+                        selected = p.id == selected,
+                        onClick = { onPick(p.id) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                Text(
-                    text = p.name,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    color = if (on) c.accent else c.text,
-                    modifier = Modifier.weight(1f)
+                /* An odd count leaves a gap the size of a tile, so the
+                   last tile doesn't stretch to the full width. */
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaletteTile(
+    palette: Palette,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = MaterialTheme.toolshed
+    val shape = RoundedCornerShape(Radius.field)
+    val name = palette.name.substringBefore(" (")
+    val hint = palette.name.substringAfter("(", "").removeSuffix(")")
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(c.surface)
+            .border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.border, shape)
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        /* The preview: the palette's page, with a card on it holding a
+           line of "text" and an accent pill. */
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.bg)
+                .border(1.dp, palette.border, RoundedCornerShape(12.dp))
+                .padding(8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.surface)
+                    .border(1.dp, palette.border, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.7f)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .background(palette.text)
                 )
-                if (on) {
-                    Text(text = "✓", color = c.accent)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(22.dp)
+                            .height(9.dp)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(palette.accent)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.5f)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(palette.dim)
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(start = 2.dp)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) c.accent else c.text,
+                    maxLines = 1
+                )
+                if (hint.isNotBlank()) {
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                        color = c.dim,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(c.accent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Outlined.Check,
+                        contentDescription = "Selected",
+                        tint = c.accentText,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
         }

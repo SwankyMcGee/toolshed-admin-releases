@@ -3,10 +3,12 @@ package com.learningtoolshed.admin
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
 
 /* ============================================================
@@ -152,6 +154,33 @@ object UpdateDownloader {
 }
 
 object UpdateInstaller {
+
+    /** True when `file` is a complete APK of this app with a higher
+        versionCode than the one running.
+
+        Two ways a file on disk can be wrong: the app was closed half-way
+        through a download (DownloadManager writes straight to the final
+        path, so a partial file looks like any other), or it is a leftover
+        from an update that has already been installed. Either one, handed
+        to the installer, ends in "There was a problem parsing the
+        package" — so ask PackageManager to read it first. It reads the
+        manifest from the archive, which fails on a truncated zip. */
+    fun isUsableUpdate(context: Context, file: File): Boolean {
+        if (!file.exists() || file.length() == 0L) return false
+        val pm = context.packageManager
+        val info = (try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(file.path, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageArchiveInfo(file.path, 0)
+            }
+        } catch (err: Exception) {
+            null
+        }) ?: return false
+        if (info.packageName != context.packageName) return false
+        return PackageInfoCompat.getLongVersionCode(info) > BuildConfig.VERSION_CODE
+    }
 
     /** Hand the APK to Android's installer.
         Call from an Activity that is in the foreground.

@@ -1,32 +1,20 @@
 package com.learningtoolshed.admin
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /* ============================================================
@@ -36,9 +24,8 @@ import androidx.compose.ui.unit.dp
    device from the ideas already in memory — no extra fetch.
 
    The grid is adaptive: one column on a phone, two or three on a
-   tablet, with the intro and the footnotes spanning the full width.
-   Cards with charts are short enough that a second column doesn't
-   leave holes.
+   tablet, with the title and the footnote spanning the full width.
+   The two headline numbers sit side by side on a phone too.
 
    "Ideas per tool" has one row per tool in site-manifest.json, so a
    new tool appears here on the next sync with no app release. Ideas
@@ -62,112 +49,75 @@ fun AnalyticsScreen(
         columns = GridCells.Adaptive(minSize = 340.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 14.dp, end = 14.dp, top = 10.dp, bottom = 28.dp
+            start = Space.gutter, end = Space.gutter, top = 8.dp, bottom = 28.dp
         ),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(Space.stack),
+        verticalArrangement = Arrangement.spacedBy(Space.stack)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Overview",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = c.text
-                    )
-                    Text(
-                        text = "Computed on this device from the ideas in the inbox.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.dim
-                    )
+            ScreenHeader(
+                title = "Overview",
+                subtitle = "Worked out on this phone from the ideas in the inbox.",
+                trailing = {
+                    HeaderIconButton(label = "Refresh", onClick = onRefresh) { IconRefresh() }
                 }
-                HeaderIconButton(label = "Refresh", onClick = onRefresh) { IconRefresh() }
-            }
+            )
         }
 
         /* ---------- headline numbers ---------- */
 
-        item { StatCard("Ideas", stats.total.toString()) }
-        item { StatCard("Unread", stats.unread.toString()) }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.stack)) {
+                StatCard("Ideas", stats.total.toString(), Modifier.weight(1f))
+                StatCard("Unread", stats.unread.toString(), Modifier.weight(1f))
+            }
+        }
 
         /* ---------- ideas per week ---------- */
 
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Card {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Ideas per week",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = c.text
-                    )
-                    Text(
-                        text = "Last 12 weeks",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.dim
-                    )
-                    BarChart(
-                        data = stats.perWeek,
-                        barColor = c.accent,
-                        labelColor = c.dim
-                    )
-                }
+            ChartCard(title = "Ideas per week", subtitle = "Last 12 weeks") {
+                BarChart(
+                    data = stats.perWeek,
+                    barColor = c.accent,
+                    labelColor = c.dim,
+                    trackColor = c.surface2
+                )
             }
         }
 
-        /* ---------- tool vs feature ---------- */
+        /* ---------- tool vs feature ----------
+           Feature was drawn in surface2 — the card's own second tone,
+           close to invisible on most palettes. It is the accent's
+           muted step now, so both slices read against the card. */
 
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Card {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Tool vs feature",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = c.text
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(18.dp)
-                    ) {
-                        Donut(
-                            slices = listOf(
-                                Triple("Tool", stats.byType[0].count, c.accent),
-                                Triple("Feature", stats.byType[1].count, c.surface2)
-                            ),
-                            modifier = Modifier.size(96.dp)
-                        )
-                        Legend(
-                            items = listOf(
-                                Triple("Tool", stats.byType[0].count, c.accent),
-                                Triple("Feature", stats.byType[1].count, c.surface2)
-                            ),
-                            textColor = c.text
-                        )
-                    }
+        item {
+            val split = listOf(
+                Triple("Tool ideas", stats.byType[0].count, c.accent),
+                Triple("Feature ideas", stats.byType[1].count, c.accentMuted)
+            )
+            ChartCard(title = "Tool vs feature") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    Donut(slices = split, modifier = Modifier.size(104.dp))
+                    Legend(items = split, textColor = c.text, modifier = Modifier.weight(1f))
                 }
             }
         }
 
         /* ---------- status breakdown ---------- */
 
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Card {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "By status",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = c.text
-                    )
-                    HBars(
-                        data = stats.byStatus,
-                        barColor = c.accent,
-                        trackColor = c.surface2,
-                        textColor = c.text
-                    )
-                }
+        item {
+            ChartCard(title = "By status") {
+                HBars(
+                    data = stats.byStatus,
+                    barColor = c.accent,
+                    trackColor = c.surface2,
+                    textColor = c.text
+                )
             }
         }
 
@@ -178,25 +128,16 @@ fun AnalyticsScreen(
 
         if (stats.byTool.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Card {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "Ideas per tool",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = c.text
-                        )
-                        Text(
-                            text = "Every tool in the site registry, biggest first.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.dim
-                        )
-                        HBars(
-                            data = stats.byTool,
-                            barColor = c.accent,
-                            trackColor = c.surface2,
-                            textColor = c.text
-                        )
-                    }
+                ChartCard(
+                    title = "Ideas per tool",
+                    subtitle = "Every tool in the site registry, biggest first."
+                ) {
+                    HBars(
+                        data = stats.byTool,
+                        barColor = c.accent,
+                        trackColor = c.surface2,
+                        textColor = c.text
+                    )
                 }
             }
         }
@@ -208,25 +149,17 @@ fun AnalyticsScreen(
 
         if (stats.hasUnmapped) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Card(primary = true) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "Not in the registry",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = c.text
-                        )
-                        Text(
-                            text = "These ideas name a tool the site doesn't list — either a tool someone is asking for, or a name that doesn't match site-manifest.json.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.dim
-                        )
-                        HBars(
-                            data = stats.unmapped,
-                            barColor = c.accent,
-                            trackColor = c.surface2,
-                            textColor = c.text
-                        )
-                    }
+                ChartCard(
+                    title = "Not in the registry",
+                    subtitle = "These ideas name a tool the site doesn't list — either a tool someone is asking for, or a name that doesn't match site-manifest.json.",
+                    primary = true
+                ) {
+                    HBars(
+                        data = stats.unmapped,
+                        barColor = c.accent,
+                        trackColor = c.surface,
+                        textColor = c.text
+                    )
                 }
             }
         }
@@ -234,30 +167,6 @@ fun AnalyticsScreen(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 text = "Charts show what's in the inbox right now. For how fast ideas move from new to done, see the status-history note in expanding_the_project.md.",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.dim
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatCard(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    val c = MaterialTheme.toolshed
-    Card(modifier = modifier, primary = true) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                color = c.accent,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = label,
                 style = MaterialTheme.typography.bodySmall,
                 color = c.dim
             )
